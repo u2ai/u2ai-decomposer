@@ -28,7 +28,7 @@ import { scratchDir as scratchDirOf } from '../shared/scratch.js';
 export const EXTENDED_DIR = 'extended';
 
 /** The tools the extender may call: the house, and nothing that touches the pixels itself. */
-export const EXTENDER_TOOLS = ['ai_cli', 'ai_cli_help'];
+export const EXTENDER_TOOLS = ['ai_cli', 'ai_cli_help', 'code_mode'];
 
 /** The edges the canvas may grow on. */
 export const GROWABLE_EDGES = Object.freeze(['top', 'right', 'bottom', 'left']);

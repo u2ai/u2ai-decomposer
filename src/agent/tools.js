@@ -29,6 +29,7 @@ import {
     runFamilyCli,
 } from './cli-family.js';
 import { writeFileAtomic } from '../shared/house.js';
+import { createCodeModeRunner } from './code-mode.js';
 
 export { toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -117,6 +118,16 @@ export function createToolset({ root, config, client, role = null, mcp = [], wri
     let allowed = (writeDirs ?? [root]).map((dir) => path.resolve(dir));
 
     /**
+     * The names of the tools the toolset may run.
+     *
+     * The program of Code Mode may call the tools of this toolset and nothing else: the
+     * catalogue of the program is the catalogue of the turn.
+     *
+     * @returns {string[]}
+     */
+    const allowedNames = () => specs.map((spec) => String(spec?.name ?? '')).filter(Boolean);
+
+    /**
      * Resolve a path the model wants to read.
      * @param {string} value
      * @returns {Promise<{ abs: string, rel: string }>}
@@ -167,6 +178,20 @@ export function createToolset({ root, config, client, role = null, mcp = [], wri
             }
             return typeof result === 'string' ? result : JSON.stringify(result ?? null);
         }
+        return await runTool(name, args);
+    }
+
+    /**
+     * Run one tool of the catalogue by its name.
+     *
+     * The program of Code Mode calls it too: a tool of the program travels back here and is
+     * run by the very same code, with the very same rights.
+     *
+     * @param {string} name the name of the tool
+     * @param {object} args the arguments of the call
+     * @returns {Promise<string>}
+     */
+    async function runTool(name, args = {}) {
         switch (name) {
             case 'view_image': {
                 const located = await readPath(args.path);
@@ -374,6 +399,17 @@ export function createToolset({ root, config, client, role = null, mcp = [], wri
             case 'read_file': {
                 const located = await readPath(args.path);
                 return await readFile(located.abs, 'utf-8');
+            }
+            case 'code_mode': {
+                // The program of the model runs in the sandbox, and every tool it calls
+                // travels back here: the executor of the decomposer runs it with the rules
+                // of the decomposer.
+                const runner = createCodeModeRunner({
+                    execute: async (toolName, toolArgs) => await runTool(toolName, toolArgs),
+                    specs,
+                    tools: allowedNames(),
+                });
+                return await runner(args ?? {});
             }
             default:
                 return `Unknown tool: ${name}`;

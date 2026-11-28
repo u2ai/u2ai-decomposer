@@ -150,6 +150,8 @@ export const defaults = {
     image_edit: true,
     /** Call any CLI of the house with the flags of its own command line. */
     external_cli: true,
+    /** Write a program and run it in a sandbox, instead of calling the tools one by one. */
+    code_mode: true,
   },
 
   // --- raster ----------------------------------------------------------------

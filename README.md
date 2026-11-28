@@ -715,6 +715,40 @@ A host takes part in a batch only when the config says so:
 on for one run. A batch that the host refuses is not the end of the run: the requests of that
 batch go one by one after all.
 
+## Code Mode
+
+The roles of the decomposer may write a **program** instead of calling the tools one by one. The
+program runs in a sandbox — a realm of `node:vm` inside a worker thread of its own — and every
+tool it calls travels back to this process, which runs it with the rights and the rules of the
+decomposer.
+
+```js
+const info = await tools.view_image({ path: 'shot.png' });
+await tools.crop_image({ path: 'shot.png', x: 0, y: 0, width: 320, height: 200 });
+return { info };
+```
+
+Inside the program:
+
+| What | What it is |
+|---|---|
+| `await tools.<name>(args)` | Calls a tool of the step. The answer is the text the tool returned. |
+| `catalogue.names` | The tools the program may call. `catalogue.describe(name)` — what one of them does. |
+| `fs` | A file system in the memory: `readFile`, `writeFile`, `readdir`, `stat`, `mkdir`, `unlink`. |
+| `shared` | The shared block of the run: `shared.view` is a byte view of it, one memory with the parent. |
+| `allocate(bytes)` | A block of memory — 1 GB, 2 GB, 4 GB, 8 GB. The pages are taken when the bytes are written. |
+| `library.call(path, args)` | The libraries of the house: `canvas` and the wasm of ImageMagick. |
+| `console.log` | The output of the program, which comes back to the model with the answer. |
+
+The realm has no `process`, no `require` and no network, and it cannot load a module at all: the
+libraries are reached by name and by member, over a facade that carries data both ways and
+nothing else. A native object stays on this side of the border and the program holds an
+opaque id for it.
+
+The shared memory of the house is here too: the block of the hand-over
+(`createSharedBlock`), the frames of the protocol (`src/shared/protocol.js`) and the transport of
+the worker (`src/shared/worker.js`) are the same files the other packages of the house read.
+
 ## The house of the project
 
 Every project has one directory of its own: `.ai/`. Everything a run makes that is not the

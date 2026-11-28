@@ -18,6 +18,7 @@ import { overlapInstructions } from './overlap.js';
 import { directorInstructions } from './director.js';
 import { receptionInstructions } from './reception.js';
 import { parseResponse } from '../openai/responses.js';
+import { codeModeInstruction } from '../agent/code-mode.js';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { getModelProfile, snapEffort } from '../model/profiles.js';
 
@@ -140,8 +141,7 @@ export function createRoleRunner({ client, config = {}, model = null, effort = n
     } = {}) {
         const role = resolveRole(config, name, { model: runModel ?? model, effort: runEffort ?? effort });
         const skillText = typeof skills?.[name] === 'string' ? skills[name].trim() : '';
-        const roleInstructions = [instructions ?? role.instructions, skillText].filter(Boolean).join('\n\n');
-        if (!roleInstructions) {
+        if (!instructions && !role.instructions && !skillText) {
             return {
                 status: 'error', data: null, text: '', toolCalls: [], usage: null,
                 error: `Unknown role: ${name}`, model: role.model, trace: [],
@@ -153,6 +153,18 @@ export function createRoleRunner({ client, config = {}, model = null, effort = n
                 ? toolset.specsFor(name, role.tools ?? null)
                 : (toolset?.specs ?? null)
         );
+        // Code Mode: the model may write a program instead of calling the tools one by one.
+        // The program runs in a sandbox and calls the very same tools.
+        const toolList = Array.isArray(tools) ? tools : [];
+        const hasCodeMode = toolList.some((tool) => String(tool?.name ?? '') === 'code_mode');
+        const codeModeNote = hasCodeMode
+            ? codeModeInstruction(toolList.map((tool) => String(tool?.name ?? '')).filter((tool) => tool !== 'code_mode'))
+            : '';
+        const roleInstructions = [
+            instructions ?? role.instructions,
+            skillText,
+            codeModeNote,
+        ].filter(Boolean).join('\n\n');
         // A streamed answer keeps the connection alive while the model thinks and lets the
         // reader see that the work is going on. A host that does not serve the route as a
         // stream is answered again without the flag by the client.

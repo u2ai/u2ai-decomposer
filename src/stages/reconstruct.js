@@ -64,7 +64,7 @@ export { prefersStartPicture };
 export const RESTORED_DIR = 'restored';
 
 /** The tools the restorer may call: the house, and nothing that touches the pixels itself. */
-export const RESTORER_TOOLS = ['ai_cli', 'ai_cli_help'];
+export const RESTORER_TOOLS = ['ai_cli', 'ai_cli_help', 'code_mode'];
 
 /**
  * The screens the stage works on: the files the rectify stage produced, or the images of the state

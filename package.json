@@ -6,7 +6,8 @@
   "main": "./index.js",
   "bin": {
     "ai-decompose": "./bin/ai-decompose.js",
-    "ai-decompose-worker": "./bin/ai-decompose-worker.js"
+    "ai-decompose-worker": "./bin/ai-decompose-worker.js",
+    "ai-decompose-code-mode-worker": "./bin/ai-decompose-code-mode-worker.js"
   },
   "repository": {
     "type": "git",
@@ -20,7 +21,8 @@
   },
   "scripts": {
     "start": "node bin/ai-decompose.js",
-    "test": "node --test --test-timeout=60000 --import ./test/offline-guard.js \"test/*.test.js\""
+    "test": "node --test --test-timeout=60000 --import ./test/offline-guard.js \"test/*.test.js\"",
+    "check": "node scripts/check-syntax.mjs"
   },
   "files": [
     "bin",
@@ -48,5 +50,18 @@
   "allowScripts": {
     "canvas@3.2.3": true,
     "canvas@4.0.0-rc3": true
+  },
+  "optionalDependencies": {
+    "@imagemagick/magick-wasm": "^0.0.46"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./shared": "./src/shared/shared.js",
+    "./protocol": "./src/shared/protocol.js",
+    "./worker": "./src/shared/worker.js",
+    "./tools": "./src/shared/tools.js",
+    "./code-mode": "./src/shared/code-mode.js",
+    "./code-libraries": "./src/shared/code-libraries.js",
+    "./ramdisk": "./src/access/ramdisk.js"
   }
 }

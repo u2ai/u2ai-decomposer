@@ -250,7 +250,7 @@ test('the stages hold the tools their own job needs', () => {
 
     // The overlap role names the foreign regions and the harness cuts them out, so it may only
     // look and compare — and it may ask the CLIs of the house.
-    assert.deepEqual(OVERLAP_TOOLS, ['view_image', 'compare_images', 'ai_cli', 'ai_cli_help']);
+    assert.deepEqual(OVERLAP_TOOLS, ['view_image', 'compare_images', 'ai_cli', 'ai_cli_help', 'code_mode']);
 
     // The director reads the screen and names the layers; it never draws one.
     assert.deepEqual(DIRECTOR_TOOLS, ['view_image']);

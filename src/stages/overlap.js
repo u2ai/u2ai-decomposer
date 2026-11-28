@@ -38,7 +38,7 @@ import { scratchDir as scratchDirOf } from '../shared/scratch.js';
 export const OVERLAP_DIR = 'overlap';
 
 /** The tools the overlap role may call: it looks, it compares, it names, it asks the house. */
-export const OVERLAP_TOOLS = ['view_image', 'compare_images', 'ai_cli', 'ai_cli_help'];
+export const OVERLAP_TOOLS = ['view_image', 'compare_images', 'ai_cli', 'ai_cli_help', 'code_mode'];
 
 /**
  * The screens the stage works on: the files the reconstruct stage produced, or the images of the

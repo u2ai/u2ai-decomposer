@@ -30,6 +30,7 @@ import {
 } from './cli-family.js';
 import { writeFileAtomic } from '../shared/house.js';
 import { createCodeModeRunner } from './code-mode.js';
+import { repairProgram } from './code-repair.js';
 import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
 import { createAccess } from '../access/index.js';
 
@@ -445,6 +446,20 @@ export function createToolset({ root, config, client, role = null, mcp = [], wri
                     tools: allowedNames(),
                     facilities,
                     facilityDescriptions: accessFacilityDescriptions(),
+                    // **Закон трёх попыток.** Провал программы чинит модель: дом спрашивает
+                    // её узким запросом и запускает починенную программу снова.
+                    repair: client?.responses?.create
+                        ? async ({ code, reason, output, error, attempt }) => await repairProgram({
+                            client,
+                            model: null,
+                            effort: null,
+                            code,
+                            reason,
+                            output,
+                            error,
+                            attempt,
+                        })
+                        : null,
                 });
                 return await runner(args ?? {});
             }

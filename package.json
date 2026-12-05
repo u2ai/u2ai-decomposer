@@ -1,5 +1,5 @@
 {
-  "name": "@u2ai/decomposer",
+  "name": "@u2ai/decompose",
   "version": "0.3.0-alpha",
   "description": "Multi-phase AI-agentic image decomposer and restorer: extend, decompose, rectify, restore, overlap, resolve.",
   "type": "module",

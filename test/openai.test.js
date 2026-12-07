@@ -14,7 +14,7 @@ import { encodeMultipart, imageSizeFields, resolveImageFormat, sniffImage, parse
 import { createClient, resolveBackends, retryDelayMs } from '../src/openai/client.js';
 import { outOfCredit } from '../src/openai/errors.js';
 import { fallbackChain, fallbackModels, withModelFallback } from '../src/openai/fallback.js';
-import { getModelProfile, snapEffort, contextBytes } from '../src/model/profiles.js';
+import { getModelProfile, snapEffort, contextBytes } from '@u2ai/shared/model';
 import { toChatBody, fromChatCompletion, responsesRouteUnsupported } from '../src/openai/chat.js';
 import { defaults } from '../src/config/defaults.js';
 

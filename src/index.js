@@ -24,7 +24,7 @@ export * from './image/rectify.js';
 export * from './image/crop.js';
 export * from './image/padding.js';
 export * from './image/sizing.js';
-export * from './model/profiles.js';
+export * from '@u2ai/shared/model';
 export * from './roles/index.js';
 export * from './agent/tools.js';
 export * from './agent/tool-specs.js';

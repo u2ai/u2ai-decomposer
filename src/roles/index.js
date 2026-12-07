@@ -20,7 +20,7 @@ import { receptionInstructions } from './reception.js';
 import { parseResponse } from '../openai/responses.js';
 import { codeModeInstruction } from '../agent/code-mode.js';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
-import { getModelProfile, snapEffort } from '../model/profiles.js';
+import { getModelProfile, snapEffort } from '@u2ai/shared/model';
 
 /**
  * Role instructions registry.

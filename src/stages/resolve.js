@@ -36,7 +36,7 @@ import path from 'node:path';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { LAYERS_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
-import { resolveInside, toPosix } from '../agent/paths.js';
+import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterCrop, rasterFitToBox, rasterInfo } from '../image/raster.js';
 import { downscaleToMaxSide } from '../image/sizing.js';

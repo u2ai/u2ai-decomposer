@@ -46,7 +46,7 @@ import path from 'node:path';
 import { copyFile, mkdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { RESTORE_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
-import { resolveInside, toPosix } from '../agent/paths.js';
+import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterCrop, rasterInfo, rasterPatch } from '../image/raster.js';
 import { applyGeometry } from '../image/geometry.js';

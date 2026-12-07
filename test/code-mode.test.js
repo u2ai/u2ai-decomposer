@@ -11,7 +11,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 
-import { createCodeModeRunner, codeModeBudgetFor, codeModeInstruction } from '../src/agent/code-mode.js';
+import { createCodeModeRunner, codeModeBudgetFor, codeModeInstruction } from '@u2ai/shared/agent-code-mode';
 import { runCodeModeWorker } from '@u2ai/shared/code-mode';
 import { libraryCatalog } from '@u2ai/shared/code-libraries';
 import { TOOL_SPECS, toolSpecs, configKeyFor } from '../src/agent/tool-specs.js';
@@ -41,9 +41,15 @@ test('the note of Code Mode tells the model what is inside the program', () => {
 });
 
 test('the budget of a turn with a program is bigger than the budget of a read', () => {
-    assert.equal(codeModeBudgetFor(1000, false), 125);
-    assert.equal(codeModeBudgetFor(1000, true, { factor: 2, ceiling: 65_536 }), 2000);
+    // **The share of the read is the share of the decomposer** (an eighth of the cap), and
+    // the curve of the write is **linear**: the program of the decomposer is short, and the
+    // smooth curve of the house gives it four times more than it needs.
+    assert.equal(codeModeBudgetFor(1000, false, { readShare: 8 }), 125);
+    assert.equal(codeModeBudgetFor(1000, true, { factor: 2, ceiling: 65_536, writeCurve: 1 }), 2000);
     assert.equal(codeModeBudgetFor(null, true), null);
+    // The share and the curve of the house are the defaults.
+    assert.equal(codeModeBudgetFor(1000, false), 156);
+    assert.equal(codeModeBudgetFor(1000, true, { factor: 2, ceiling: 65_536 }), 6400);
 });
 
 test('a program of the decomposer calls the tools of the decomposer', async () => {

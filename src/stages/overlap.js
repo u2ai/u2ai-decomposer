@@ -25,7 +25,7 @@ import path from 'node:path';
 import { copyFile, mkdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { OVERLAP_DEFECT_KINDS, OVERLAP_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
-import { toPosix } from '../agent/paths.js';
+import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterCrop, rasterInfo, rasterPatch } from '../image/raster.js';
 import { imageModelFor, sniffImage } from '../openai/images.js';

@@ -15,7 +15,7 @@ import { createClient, resolveBackends, retryDelayMs } from '../src/openai/clien
 import { outOfCredit } from '../src/openai/errors.js';
 import { fallbackChain, fallbackModels, withModelFallback } from '../src/openai/fallback.js';
 import { getModelProfile, snapEffort, contextBytes } from '@u2ai/shared/model';
-import { toChatBody, fromChatCompletion, responsesRouteUnsupported } from '../src/openai/chat.js';
+import { toChatBody, fromChatCompletion, responsesRouteUnsupported } from '@u2ai/shared/openai-chat';
 import { defaults } from '../src/config/defaults.js';
 
 /** A 1×1 PNG, used where the answer of the images API is checked. */

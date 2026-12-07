@@ -17,7 +17,7 @@ import { downscaleToMaxSide } from '../image/sizing.js';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { imagePart } from '../openai/responses.js';
 import { sniffImage } from '../openai/images.js';
-import { toPosix } from '../agent/paths.js';
+import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { cropScreens, planScreens } from './decompose-screens.js';
 import { writeFileAtomic } from '@u2ai/shared/house';
 

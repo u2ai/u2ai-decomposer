@@ -6,7 +6,7 @@
 
 import { ENUMS, HEADER_NAME, SUPPORT_ALIASES, KiB } from './constants.js';
 import { defaults, ROLE_FIELDS } from './defaults.js';
-import { isRecord } from './merge.js';
+import { isRecord } from '@u2ai/shared/config-merge';
 
 /**
  * Validate an optional header map: token names, single-line string values.

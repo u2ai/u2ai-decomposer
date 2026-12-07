@@ -13,7 +13,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { imagePart } from '../openai/responses.js';
 import { sniffImage } from '../openai/images.js';
 import { DECOMPOSER_KINDS } from './schemas.js';
-import { resolveInside, toPosix } from './paths.js';
+import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 
 /** The directory of the work dir that holds the screens. */
 export const SCREENS_DIR = 'screens';

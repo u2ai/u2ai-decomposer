@@ -16,7 +16,7 @@ import { rasterCrop, rasterInfo, rasterCompare, rasterSplit } from '../image/ras
 import { clampRect, cropRect } from '../image/crop.js';
 import { sniffImage } from '../openai/images.js';
 import { toolSpecs as buildSpecs } from './tool-specs.js';
-import { isInside, resolveInside } from './paths.js';
+import { isInside, resolveInside } from '@u2ai/shared/agent-paths-words';
 import {
     FAMILY_CLIS,
     FAMILY_ROOT,
@@ -29,10 +29,10 @@ import {
     runFamilyCli,
 } from './cli-family.js';
 import { writeFileAtomic } from '@u2ai/shared/house';
-import { createCodeModeRunner } from './code-mode.js';
-import { repairProgram } from './code-repair.js';
+import { createCodeModeRunner } from '@u2ai/shared/agent-code-mode';
+import { repairProgram } from '@u2ai/shared/code-repair';
 import { accessFacilities, accessFacilityDescriptions } from '@u2ai/shared/facility';
-import { createAccess } from '../access/index.js';
+import { createAccess } from '@u2ai/shared/access';
 
 export { toolSpecs, enabledToolNames } from './tool-specs.js';
 

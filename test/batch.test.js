@@ -16,7 +16,7 @@ import {
     BATCH_SUBMITTED, batchEndpointFor, buildBatchJsonl, createBatcher, fetchBatch,
     parseBatchResults, submitBatch,
 } from '../src/openai/batch.js';
-import { createJournal, hashBytes, hashValue, stableStringify } from '../src/openai/journal.js';
+import { createJournal, hashBytes, hashValue, stableStringify } from '@u2ai/shared/openai-journal';
 
 /** A channel that answers from a table and remembers what it was asked. */
 const fakeChannel = (answers = {}) => {

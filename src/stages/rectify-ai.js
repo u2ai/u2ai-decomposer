@@ -33,7 +33,7 @@ import path from 'node:path';
 import { mkdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { RECTIFY_REPAIR_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
-import { resolveInside, toPosix } from '../agent/paths.js';
+import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { measureResidualSkew } from '../image/skew.js';
 import { applyHomography, perspectiveRectify, solveHomography } from '../image/rectify.js';
 import { rasterCrop, rasterInfo, rasterPatch } from '../image/raster.js';

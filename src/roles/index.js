@@ -18,7 +18,7 @@ import { overlapInstructions } from './overlap.js';
 import { directorInstructions } from './director.js';
 import { receptionInstructions } from './reception.js';
 import { parseResponse } from '../openai/responses.js';
-import { codeModeInstruction } from '../agent/code-mode.js';
+import { codeModeInstruction } from '@u2ai/shared/agent-code-mode';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { getModelProfile, snapEffort } from '@u2ai/shared/model';
 

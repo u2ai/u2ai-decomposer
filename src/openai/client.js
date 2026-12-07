@@ -14,13 +14,13 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, outOfCredit } from './errors.js';
-import { createHttp, readBody } from './http.js';
-import { parseSSE } from './sse.js';
+import { createHttp, readBody } from '@u2ai/shared/openai-http';
+import { parseSSE } from '@u2ai/shared/openai-sse';
 import { createStreamReducer } from './stream.js';
 import {
     CHAT_PATH, chatGaps, createChatStreamReducer, normalizeChatResult,
     responsesRouteUnsupported, stripRejectedFields, toChatBody,
-} from './chat.js';
+} from '@u2ai/shared/openai-chat';
 import { buildResponsesBody } from './responses.js';
 import {
     backgroundValue, encodeMultipart, imageSizeFields, imageSources, sniffImage,

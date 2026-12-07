@@ -34,7 +34,7 @@ import path from 'node:path';
 import { mkdir, readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { RECTIFY_SCHEMA, RECTIFY_REVIEW_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
-import { isInside, resolveInside, toPosix } from '../agent/paths.js';
+import { isInside, resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterInfo, decodeRgba } from '../image/raster.js';
 import { matrixAngles, matrixRectify, matrixToHomography, perspectiveRectify, quadAngles } from '../image/rectify.js';

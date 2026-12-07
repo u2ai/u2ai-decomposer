@@ -8,7 +8,7 @@
  */
 
 import path from 'node:path';
-import { toPosix } from '../agent/paths.js';
+import { toPosix } from '@u2ai/shared/agent-paths-words';
 
 /**
  * The name of a screen, read from the name of its file: `01-home.png` is the screen `home`.

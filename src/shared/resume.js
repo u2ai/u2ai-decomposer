@@ -21,7 +21,7 @@
 
 import path from 'node:path';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { toPosix } from '../agent/paths.js';
+import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { STAGE_DIRS } from '../stages/index.js';
 import { readManifest } from './manifest.js';
 import { screenNameOf } from './names.js';

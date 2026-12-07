@@ -28,7 +28,7 @@ import { PLAN_SCHEMA } from '../agent/schemas.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
 import { imagePart } from '../openai/responses.js';
 import { imageModelFor, sniffImage } from '../openai/images.js';
-import { toPosix } from '../agent/paths.js';
+import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { STAGE_DEFS, STAGE_IDS } from './index.js';
 import { STAGE_PARAMS, defaultPlan, normalizePlan } from './plan.js';
 

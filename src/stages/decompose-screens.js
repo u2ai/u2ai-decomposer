@@ -17,7 +17,7 @@ import path from 'node:path';
 import { stat } from 'node:fs/promises';
 import { clampRect, cropRect } from '../image/crop.js';
 import { rasterInfo } from '../image/raster.js';
-import { toPosix } from '../agent/paths.js';
+import { toPosix } from '@u2ai/shared/agent-paths-words';
 
 /**
  * The file name of one screen: its order and a slug of its name.

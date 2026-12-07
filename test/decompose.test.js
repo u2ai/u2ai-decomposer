@@ -14,7 +14,7 @@ import sharp from 'sharp';
 import { runDecompose } from '../src/stages/decompose.js';
 import { planScreens, screenFileName } from '../src/stages/decompose-screens.js';
 import { createToolset } from '../src/agent/tools.js';
-import { resolveInside } from '../src/agent/paths.js';
+import { resolveInside } from '@u2ai/shared/agent-paths-words';
 import { DECOMPOSER_INLINE_SCHEMA, SUB_REFERENCE_KINDS } from '../src/agent/schemas.js';
 import { defaults, validateConfig } from '../src/config.js';
 

@@ -19,7 +19,7 @@ import path from 'node:path';
 import { mkdir, readFile } from 'node:fs/promises';
 import { toPosix } from '../agent/paths.js';
 import { screenNameOf } from './names.js';
-import { writeFileAtomic } from './house.js';
+import { writeFileAtomic } from '@u2ai/shared/house';
 
 /** The name of the manifest inside the work directory. */
 export const MANIFEST_FILE = 'manifest.json';

@@ -34,7 +34,7 @@ import {
     workRel,
     writeFileAtomic,
     writeManifest,
-} from '../src/shared/house.js';
+} from '@u2ai/shared/house';
 import { scratchDir } from '../src/shared/scratch.js';
 import { publishDelivery } from '../src/stages/publish.js';
 import { runPipeline } from '../src/shared/pipeline.js';

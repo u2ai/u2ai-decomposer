@@ -42,7 +42,7 @@ import { rasterCrop, rasterFitToBox, rasterInfo } from '../image/raster.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
 import { sniffImage } from '../openai/images.js';
 import { imagePart } from '../openai/responses.js';
-import { writeFileAtomic } from '../shared/house.js';
+import { writeFileAtomic } from '@u2ai/shared/house';
 import {
     SEEDREAM_INPUT_MAX_BYTES, SEEDREAM_INPUT_MAX_PIXELS, SEEDREAM_MODEL, decomposeLayers,
     downloadImageBytes, isSeedream55, parseLayerDecomposition,

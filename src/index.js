@@ -35,17 +35,17 @@ export * from './agent/schemas.js';
 export * from './agent/decomposition.js';
 export * from './agent/paths.js';
 export * from './shared/pipeline.js';
-export * from './shared/house.js';
+export * from '@u2ai/shared/house';
 export * from './shared/scratch.js';
 
 // --- the shared memory, the protocol, the worker and the ramdisk of the house -------------
-export * from './shared/shared.js';
-export * from './shared/protocol.js';
-export * from './shared/worker.js';
-export * from './shared/tools.js';
-export * from './access/ramdisk.js';
-export * from './shared/code-mode.js';
-export * from './shared/code-libraries.js';
+export * from '@u2ai/shared/shared';
+export * from '@u2ai/shared/protocol';
+export * from '@u2ai/shared/worker';
+export * from '@u2ai/shared/tools';
+export * from '@u2ai/shared/ramdisk';
+export * from '@u2ai/shared/code-mode';
+export * from '@u2ai/shared/code-libraries';
 export * from './agent/code-mode.js';
 export * from './stages/index.js';
 export * from './stages/plan.js';

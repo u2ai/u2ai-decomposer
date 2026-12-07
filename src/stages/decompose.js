@@ -19,7 +19,7 @@ import { imagePart } from '../openai/responses.js';
 import { sniffImage } from '../openai/images.js';
 import { toPosix } from '../agent/paths.js';
 import { cropScreens, planScreens } from './decompose-screens.js';
-import { writeFileAtomic } from '../shared/house.js';
+import { writeFileAtomic } from '@u2ai/shared/house';
 
 /** The tools the decomposer may call when it writes the screens itself. */
 export const AGENT_TOOLS = ['view_image', 'crop_image', 'split_image', 'compare_images', 'correct_perspective', 'magick', 'magick_help', 'ai_cli', 'ai_cli_help', 'code_mode'];

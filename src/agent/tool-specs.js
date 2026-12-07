@@ -25,7 +25,7 @@
  *                       флагом, `ai_cli_help` даёт руководство по нему.
  */
 
-import { mergeToolSpecs } from '../shared/tools.js';
+import { mergeToolSpecs } from '@u2ai/shared/tools';
 
 const str = (description) => ({ type: 'string', description });
 const num = (description) => ({ type: 'number', description });

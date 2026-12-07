@@ -28,10 +28,10 @@ import {
     resolveFamilyCli,
     runFamilyCli,
 } from './cli-family.js';
-import { writeFileAtomic } from '../shared/house.js';
+import { writeFileAtomic } from '@u2ai/shared/house';
 import { createCodeModeRunner } from './code-mode.js';
 import { repairProgram } from './code-repair.js';
-import { accessFacilities, accessFacilityDescriptions } from '../access/facility.js';
+import { accessFacilities, accessFacilityDescriptions } from '@u2ai/shared/facility';
 import { createAccess } from '../access/index.js';
 
 export { toolSpecs, enabledToolNames } from './tool-specs.js';

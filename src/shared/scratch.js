@@ -17,7 +17,7 @@
  * @ai.hint pure
  */
 
-import { runStateDir } from './house.js';
+import { runStateDir } from '@u2ai/shared/house';
 
 /**
  * The directory of the scratch of a run.

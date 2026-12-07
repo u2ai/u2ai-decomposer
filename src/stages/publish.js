@@ -25,7 +25,7 @@ import path from 'node:path';
 import { stat } from 'node:fs/promises';
 import { SCREENS_DIR } from '../agent/decomposition.js';
 import { MANIFEST_FILE } from '../shared/manifest.js';
-import { HOUSE_SYSTEMS, publish, toProjectPath } from '../shared/house.js';
+import { HOUSE_SYSTEMS, publish, toProjectPath } from '@u2ai/shared/house';
 import { EXTENDED_DIR } from './extension.js';
 import { RECTIFIED_DIR } from './rectify.js';
 import { REPAIRED_DIR, STRAIGHTENED_DIR } from './rectify-ai.js';

@@ -29,7 +29,7 @@ import { publishDelivery } from '../stages/publish.js';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { saveStageManifest } from './manifest.js';
 import { resumeFromWorkDir } from './resume.js';
-import { runStateDir, writeFileAtomic } from './house.js';
+import { runStateDir, writeFileAtomic } from '@u2ai/shared/house';
 import { runReception } from '../stages/reception.js';
 import { PLAN_FILE, applyPlan, defaultPlan, mentionsLayers } from '../stages/plan.js';
 

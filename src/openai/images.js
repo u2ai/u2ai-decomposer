@@ -162,7 +162,38 @@ export function usesOutputFormat(model) {
 }
 
 /**
+ * The Google Nano Banana family — `google/gemini-nano-banana-3` and its kin.
+ *
+ * The model draws and edits at once: it takes a shape and a tier of resolution, it cuts
+ * out by a mask, and it writes a vector document when it is asked to.
+ * @param {string|null|undefined} model
+ * @returns {boolean}
+ * @ai.hint pure
+ */
+export function isNanoBanana(model) {
+    return /(?:^|\/)gemini-nano-banana/i.test(String(model ?? ''));
+}
+
+/**
+ * The shapes the Nano Banana family takes.
+ *
+ * The list is wider than the standard catalogue: the four extreme shapes (`1:4`, `4:1`,
+ * `1:8`, `8:1`) are the banners and the tapes.
+ */
+export const NANO_BANANA_RATIOS = Object.freeze([
+    '1:1', '1:4', '1:8', '2:3', '3:2', '3:4', '4:1', '4:3', '4:5', '5:4',
+    '8:1', '9:16', '16:9', '21:9', 'auto',
+]);
+
+/** The resolution tiers the Nano Banana family takes: from a thousand pixels to eight thousand. */
+export const NANO_BANANA_RESOLUTIONS = Object.freeze(['1K', '2K', '4K', '8K']);
+
+/**
  * Fields of the image request that carry the size, the format and the quality.
+ *
+ * The Nano Banana family is tuned by a **tier** and a **shape**, not by a pixel frame: the
+ * vendor builds the pixels itself, and a frame that is not on its menu is dropped by the
+ * gateway — the answer comes back square.
  * @param {{ size?: string|null, model?: string|null, format?: string|null, quality?: string|null }} params
  * @returns {Record<string, string>}
  * @ai.hint pure
@@ -170,9 +201,20 @@ export function usesOutputFormat(model) {
 export function imageSizeFields({ size = null, model = null, format = null, quality = null } = {}) {
     const fields = {};
     const asked = String(size ?? '').trim();
+    const nano = isNanoBanana(model);
     if (asked && asked !== 'auto') {
-        const parsed = parseImageSize(asked);
-        fields.size = parsed ? formatSize(parsed) : nearestPreset({ width: 1024, height: 1024 });
+        if (nano) {
+            // The shape is asked as a shape, and the tier as a tier.
+            const shape = /^(\d+)\s*[:x]\s*(\d+)$/.exec(asked.toLowerCase());
+            if (shape) {
+                const ratio = `${Number(shape[1])}:${Number(shape[2])}`;
+                const known = NANO_BANANA_RATIOS.find((item) => item === ratio);
+                fields.aspect_ratio = known ?? nearestNanoBananaRatio(ratio);
+            }
+        } else {
+            const parsed = parseImageSize(asked);
+            fields.size = parsed ? formatSize(parsed) : nearestPreset({ width: 1024, height: 1024 });
+        }
     }
     const resolved = resolveImageFormat({ model, format });
     if (usesOutputFormat(model)) fields.output_format = resolved;
@@ -180,6 +222,32 @@ export function imageSizeFields({ size = null, model = null, format = null, qual
     const level = String(quality ?? '').trim().toLowerCase();
     if (level && ['low', 'medium', 'high', 'auto'].includes(level)) fields.quality = level;
     return fields;
+}
+
+/**
+ * The shape of the Nano Banana family that is closest to the one asked for.
+ *
+ * The logarithmic distance, so a portrait and a landscape are compared fairly.
+ * @param {string} ratio the shape asked for, as `W:H`
+ * @returns {string}
+ * @ai.hint pure
+ */
+export function nearestNanoBananaRatio(ratio) {
+    const [a, b] = String(ratio ?? '').split(':').map(Number);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !a || !b) return 'auto';
+    const wanted = a / b;
+    let best = 'auto';
+    let bestDistance = Infinity;
+    for (const candidate of NANO_BANANA_RATIOS) {
+        if (candidate === 'auto') continue;
+        const [x, y] = candidate.split(':').map(Number);
+        const distance = Math.abs(Math.log(wanted / (x / y)));
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = candidate;
+        }
+    }
+    return best;
 }
 
 /**

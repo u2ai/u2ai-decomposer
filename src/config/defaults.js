@@ -87,6 +87,7 @@ export const defaults = {
     enabled: true,
     models: {
       'openai/gpt-image-2.6-sunburst': ['bytedance-seed/seedream-5-5'],
+      'google/gemini-nano-banana-3': ['bytedance-seed/seedream-5-5'],
       'google/gemini-4-hydrogen': ['moonshotai/kimi-k3.1-pro', 'minimax/minimax-m3.1-flash'],
       'moonshotai/kimi-k3.1-pro': ['minimax/minimax-m3.1-flash'],
       'minimax/minimax-m3.1-flash': []

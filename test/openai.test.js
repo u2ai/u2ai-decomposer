@@ -137,6 +137,20 @@ test('imageSizeFields follows the model family', () => {
     assert.equal(legacy.output_format, undefined);
 });
 
+test('Nano Banana 3 is asked by a shape and not by a pixel frame', () => {
+    const MODEL = 'google/gemini-nano-banana-3';
+    // The family is tuned by a shape: the vendor builds the pixels itself, and a frame
+    // that is not on its menu is dropped by the gateway — the answer comes back square.
+    const wide = imageSizeFields({ size: '16:9', model: MODEL, format: 'png' });
+    assert.equal(wide.aspect_ratio, '16:9');
+    assert.equal(wide.size, undefined);
+    assert.equal(wide.output_format, 'png');
+    // The extreme shapes are on the menu of the family.
+    assert.equal(imageSizeFields({ size: '1:8', model: MODEL }).aspect_ratio, '1:8');
+    // The rest of the house is unchanged.
+    assert.equal(imageSizeFields({ size: '16:9', model: 'openai/gpt-image-2.6-sunburst' }).size, '1024x1024');
+});
+
 test('image helpers read sizes and formats', () => {
     assert.deepEqual(parseImageSize('1024x768'), { width: 1024, height: 768 });
     assert.equal(parseImageSize('nope'), null);

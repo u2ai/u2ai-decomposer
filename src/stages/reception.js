@@ -26,7 +26,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { PLAN_SCHEMA } from '../agent/schemas.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { imageModelFor, sniffImage } from '../openai/images.js';
 import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { STAGE_DEFS, STAGE_IDS } from './index.js';

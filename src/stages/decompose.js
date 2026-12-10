@@ -15,7 +15,7 @@ import { ROLE_INSTRUCTIONS } from '../roles/index.js';
 import { collectSubReferences, decompositionReport, SCREENS_DIR } from '../agent/decomposition.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
 import { toolSpecs } from '../agent/tool-specs.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { sniffImage } from '../openai/images.js';
 import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { cropScreens, planScreens } from './decompose-screens.js';

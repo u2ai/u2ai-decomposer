@@ -52,7 +52,7 @@ import { rasterCrop, rasterInfo, rasterPatch } from '../image/raster.js';
 import { applyGeometry } from '../image/geometry.js';
 import { defaults } from '../config/defaults.js';
 import { imageModelFor, sniffImage } from '../openai/images.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { FRAGMENT_MARGIN, editorPrompt, pickPatches, planFragment } from './restore-plan.js';
 import { editFragment, verifyRepair, prefersStartPicture } from './repair.js';

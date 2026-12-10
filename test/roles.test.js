@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRoleRunner, resolveRole, resolveRoleInstructions, ROLE_INSTRUCTIONS } from '../src/roles/index.js';
-import { parseResponse } from '../src/openai/responses.js';
+import { parseResponse } from '@u2ai/shared/openai-responses';
 
 /**
  * A client that answers with a fixed payload and records what it was asked.

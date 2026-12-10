@@ -17,7 +17,7 @@ import { rectifyRepairInstructions } from './rectify-repair.js';
 import { overlapInstructions } from './overlap.js';
 import { directorInstructions } from './director.js';
 import { receptionInstructions } from './reception.js';
-import { parseResponse } from '../openai/responses.js';
+import { parseResponse } from '@u2ai/shared/openai-responses';
 import { codeModeInstruction } from '@u2ai/shared/agent-code-mode';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { getModelProfile, snapEffort } from '@u2ai/shared/model';

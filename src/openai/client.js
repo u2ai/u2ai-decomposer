@@ -6,26 +6,26 @@
  * @depends node:crypto, node:timers/promises, openai/errors, openai/http, openai/sse,
  *          openai/stream, openai/chat, openai/responses, openai/images
  * @usedBy cli, shared/pipeline, roles/index
- * @exports createClient, ApiError, retryDelayMs, resolveBackends
+ * @exports createClient
  * @ai.tags openai, client, api
  * @ai.hint io
  * @ai.hint legacy-0.2
  */
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ApiError, outOfCredit } from './errors.js';
-import { createHttp, readBody } from '@u2ai/shared/openai-http';
+import { ApiError, outOfCredit } from '@u2ai/shared/openai-errors';
+import { createHttp, readBody, normalizeBaseURL, retryDelayMs } from '@u2ai/shared/openai-http';
+import { resolveBackends, requestTimeoutMs, streamUnsupported } from '@u2ai/shared/openai-client';
 import { parseSSE } from '@u2ai/shared/openai-sse';
-import { createStreamReducer } from './stream.js';
+import { buildResponsesBody, createStreamReducer } from '@u2ai/shared/openai-responses';
 import {
     CHAT_PATH, chatGaps, createChatStreamReducer, normalizeChatResult,
     responsesRouteUnsupported, stripRejectedFields, toChatBody,
 } from '@u2ai/shared/openai-chat';
-import { buildResponsesBody } from './responses.js';
 import {
     backgroundValue, encodeMultipart, imageSizeFields, imageSources, sniffImage,
 } from './images.js';
-import { fallbackChain } from './fallback.js';
+import { fallbackChain } from '@u2ai/shared/openai-fallback';
 import {
     BATCH_ENDPOINT, BATCH_WINDOW, BATCH_SUBMITTED, batchEndpointFor, createBatcher,
     fetchBatch, submitBatch,
@@ -42,173 +42,8 @@ const defaults = Object.freeze({
     maxEventBytes: 32 * 1024 * 1024,
 });
 
-/** Headers the client sets itself; a backend header must not replace them. */
-const RESERVED_HEADERS = new Set(['authorization', 'content-type', 'accept', 'x-client-request-id']);
-
-/** RFC 7230 token characters for header names. */
-const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-
 const textOf = (value) => (typeof value === 'string' ? value : '');
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-
-/**
- * Normalize a base URL and require a path that ends with `/`.
- * @param {string} value
- * @returns {URL}
- * @ai.hint pure
- */
-function normalizeBaseURL(value) {
-    const url = new URL(value);
-    if (url.username || url.password || url.search || url.hash) {
-        throw new TypeError('The base URL must not contain credentials, a query or a fragment.');
-    }
-    if (!url.pathname.endsWith('/')) url.pathname += '/';
-    return url;
-}
-
-/**
- * Stringify and check per-backend headers. Reserved names are ignored: auth and content
- * headers belong to the client.
- * @param {object|null|undefined} headers
- * @returns {Record<string, string>}
- * @ai.hint pure
- */
-function normalizeHeaders(headers) {
-    if (!isRecord(headers)) return {};
-    const out = {};
-    for (const [name, value] of Object.entries(headers)) {
-        if (!HEADER_NAME.test(name) || RESERVED_HEADERS.has(name.toLowerCase()) || value == null) continue;
-        const text = String(value);
-        if (/[\r\n]/.test(text)) throw new TypeError(`Header ${name} contains a line break.`);
-        out[name] = text;
-    }
-    return out;
-}
-
-/**
- * Delay before a retry. A positive Retry-After wins, capped at 60 seconds; otherwise backoff
- * with jitter. HTTP 429 waits at least 3 seconds so a repeat does not look like a burst.
- * @param {number} attempt
- * @param {string|number|null} retryAfter
- * @param {number|null} [status]
- * @returns {number}
- * @exports
- * @ai.hint pure
- */
-export function retryDelayMs(attempt, retryAfter, status = null) {
-    const header = Number(retryAfter);
-    const fromHeader = Number.isFinite(header) && header > 0 ? Math.min(header * 1000, 60_000) : 0;
-    const backoff = Math.min(500 * 2 ** attempt + Math.random() * 250, 20_000);
-    const delay = Math.max(fromHeader, backoff);
-    if (status === 429) return Math.max(delay, 3000);
-    return fromHeader > 0 ? fromHeader : backoff;
-}
-
-/**
- * The key of a backend entry: the inline key, then the named environment variable.
- * @param {object} entry
- * @param {Record<string, string|undefined>} env
- * @returns {string|null}
- * @ai.hint pure
- */
-function keyOf(entry, env) {
-    if (typeof entry?.apiKey === 'string' && entry.apiKey.trim()) return entry.apiKey.trim();
-    if (typeof entry?.env === 'string' && entry.env) {
-        const value = env?.[entry.env];
-        if (typeof value === 'string' && value.trim()) return value.trim();
-    }
-    return null;
-}
-
-/**
- * The ordered backends of one route kind.
- *
- * `images` uses `imagesBackends` (and falls back to `backends`), `text` uses `backends`, and
- * `layers` uses `layerBackends` — the host that splits a screen into layers is a different one.
- * A per-model list in `modelsBackends` wins over the general one: a model is often served
- * by a host that the general list does not know about.
- * @param {object} config
- * @param {{ kind?: 'text'|'images'|'layers', model?: string|null, env?: object }} [options]
- * @returns {Array<{ baseURL: string, apiKey: string|null, headers: object, body: object, supports: object }>}
- * @exports
- */
-export function resolveBackends(config, { kind = 'text', model = null, env = process.env } = {}) {
-    const general = kind === 'images'
-        ? (Array.isArray(config?.imagesBackends) && config.imagesBackends.length ? config.imagesBackends : config?.backends)
-        : (kind === 'layers' ? config?.layerBackends : config?.backends);
-    const perModel = model ? config?.modelsBackends?.[model] : null;
-    const entries = Array.isArray(perModel) && perModel.length ? perModel : (Array.isArray(general) ? general : []);
-
-    const chain = [];
-    for (const entry of entries) {
-        if (!isRecord(entry)) continue;
-        const baseURL = textOf(entry.baseURL ?? entry.baseUrl).trim();
-        if (!baseURL) continue;
-        chain.push({
-            baseURL,
-            apiKey: keyOf(entry, env),
-            headers: normalizeHeaders(entry.headers),
-            body: isRecord(entry.body) ? { ...entry.body } : {},
-            supports: isRecord(entry.supports) ? { ...entry.supports } : {},
-        });
-    }
-    // The layer route is served by one host and one model: a host without a key cannot answer,
-    // and the host of the text route does not know the model at all.
-    if (kind === 'layers') return chain.filter((item) => item.apiKey);
-    if (chain.some((item) => item.apiKey)) return chain.filter((item) => item.apiKey);
-
-    // No keyed backend: the primary URL and key of the config are the only option left.
-    const baseURL = textOf(config?.baseURL).trim();
-    if (!baseURL) return chain;
-    return [{
-        baseURL,
-        apiKey: textOf(config?.apiKey).trim() || null,
-        headers: {},
-        body: {},
-        supports: {},
-    }, ...chain.filter((item) => item.baseURL !== baseURL)];
-}
-
-/**
- * The stall timeout of one route.
- *
- * The timeout is not a budget of the whole call: it is the time the host may stay silent.
- * A text call that is streamed keeps sending events while the model thinks, so the window
- * only fires when the host really stops. An image call has no stream at all — the picture
- * comes in one piece — so it needs a window of its own, longer than the text one.
- *
- * @param {object} config the loaded configuration
- * @param {'text'|'images'} kind the route
- * @returns {number} the milliseconds of silence the host may keep
- * @exports
- * @ai.hint pure
- */
-export function requestTimeoutMs(config, kind = 'text') {
-    if (kind === 'images') {
-        const value = Number(config?.imageTimeoutMs);
-        if (Number.isSafeInteger(value) && value >= 5_000) return value;
-        return 900_000;
-    }
-    const value = Number(config?.timeoutMs);
-    if (Number.isSafeInteger(value) && value >= 5_000) return value;
-    return 600_000;
-}
-
-/**
- * Did the host refuse the route because of the `stream` flag?
- *
- * A gateway that serves the Responses route but not as a stream answers with a 400 and
- * the word "stream" in the message. The caller repeats the request without the flag.
- * @param {object} error the error of the call
- * @returns {boolean}
- * @exports
- * @ai.hint pure
- */
-export function streamUnsupported(error) {
-    const status = Number(error?.status ?? 0);
-    if (status !== 400 && status !== 422 && status !== 501) return false;
-    return /stream/i.test(String(error?.message ?? ''));
-}
 
 /**
  * Create an API client for the configured backends.
@@ -656,8 +491,7 @@ export async function createClient({
      */
     async function responsesCreate({
         model = null, instructions = null, input = null, parts = null, tools = null,
-        schema = null, schemaName = 'response', strict = true, effort = null, summary = null,
-        mode = null, maxOutputTokens = null, temperature = null, store = false, truncation = null,
+        schema = null, schemaName = 'response', schemaChannel = 'both', strict = true, effort = null, summary = null,        mode = null, maxOutputTokens = null, temperature = null, store = false, truncation = null,
         verbosity = null, stream = false, signal: callSignal = null, onEvent: callEvent = null,
         previousResponseId = null, toolChoice = null, parallelToolCalls = null,
         batchable = false,
@@ -672,7 +506,7 @@ export async function createClient({
             // The body of the request without the stream: the hash of it is the name of the
             // request, and the body of a line of a batch is exactly this one.
             const canonical = buildResponsesBody({
-                model: candidate, instructions, input, parts, tools, schema, schemaName, strict,
+                model: candidate, instructions, input, parts, tools, schema, schemaName, schemaChannel, strict,
                 effort, summary, mode, maxOutputTokens, temperature, store, truncation, verbosity,
                 stream: false, previousResponseId, toolChoice, parallelToolCalls,
             });
@@ -698,7 +532,7 @@ export async function createClient({
                     body: canonical,
                     hash,
                     params: {
-                        model: candidate, instructions, input, parts, tools, schema, schemaName,
+                        model: candidate, instructions, input, parts, tools, schema, schemaName, schemaChannel,
                         strict, effort, summary, mode, maxOutputTokens, temperature, store,
                         truncation, verbosity, stream, signal: callSignal, onEvent: callEvent,
                         previousResponseId, toolChoice, parallelToolCalls,
@@ -708,7 +542,7 @@ export async function createClient({
             try {
                 const answer = await responsesCreateWith({
                     model: candidate,
-                    instructions, input, parts, tools, schema, schemaName, strict, effort, summary, mode,
+                    instructions, input, parts, tools, schema, schemaName, schemaChannel, strict, effort, summary, mode,
                     maxOutputTokens, temperature, store, truncation, verbosity, stream,
                     signal: callSignal, onEvent: callEvent, previousResponseId, toolChoice, parallelToolCalls,
                 });
@@ -736,13 +570,13 @@ export async function createClient({
      */
     async function responsesCreateWith({
         model = null, instructions = null, input = null, parts = null, tools = null,
-        schema = null, schemaName = 'response', strict = true, effort = null, summary = null,
+        schema = null, schemaName = 'response', schemaChannel = 'both', strict = true, effort = null, summary = null,
         mode = null, maxOutputTokens = null, temperature = null, store = false, truncation = null,
         verbosity = null, stream = false, signal: callSignal = null, onEvent: callEvent = null,
         previousResponseId = null, toolChoice = null, parallelToolCalls = null,
     } = {}) {
         const body = buildResponsesBody({
-            model, instructions, input, parts, tools, schema, schemaName, strict, effort, summary, mode,
+            model, instructions, input, parts, tools, schema, schemaName, schemaChannel, strict, effort, summary, mode,
             maxOutputTokens, temperature, store, truncation, verbosity, stream, previousResponseId,
             toolChoice, parallelToolCalls,
         });

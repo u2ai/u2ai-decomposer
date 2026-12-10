@@ -38,7 +38,7 @@ import { measureResidualSkew } from '../image/skew.js';
 import { applyHomography, perspectiveRectify, solveHomography } from '../image/rectify.js';
 import { rasterCrop, rasterInfo, rasterPatch } from '../image/raster.js';
 import { imageModelFor, sniffImage } from '../openai/images.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { runRectify, referenceFiles, opaqueShare, quadCorners, swapReferencePaths } from './rectify.js';
 import { runOverlap } from './overlap.js';
 import { editFragment, prefersStartPicture, verifyRepair } from './repair.js';

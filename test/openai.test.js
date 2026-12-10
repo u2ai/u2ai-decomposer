@@ -9,11 +9,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 
-import { buildResponsesBody, parseResponse, extractToolCalls, imagePart } from '../src/openai/responses.js';
+import { buildResponsesBody, parseResponse, extractToolCalls, imagePart } from '@u2ai/shared/openai-responses';
 import { encodeMultipart, imageSizeFields, resolveImageFormat, sniffImage, parseImageSize, paddedSizeToMinPixels } from '../src/openai/images.js';
-import { createClient, resolveBackends, retryDelayMs } from '../src/openai/client.js';
-import { outOfCredit } from '../src/openai/errors.js';
-import { fallbackChain, fallbackModels, withModelFallback } from '../src/openai/fallback.js';
+import { createClient } from '../src/openai/client.js';
+import { resolveBackends } from '@u2ai/shared/openai-client';
+import { retryDelayMs } from '@u2ai/shared/openai-http';
+import { outOfCredit } from '@u2ai/shared/openai-errors';
+import { fallbackChain, fallbackModels, withModelFallback } from '@u2ai/shared/openai-fallback';
 import { getModelProfile, snapEffort, contextBytes } from '@u2ai/shared/model';
 import { toChatBody, fromChatCompletion, responsesRouteUnsupported } from '@u2ai/shared/openai-chat';
 import { defaults } from '../src/config/defaults.js';
@@ -83,7 +85,7 @@ test('buildResponsesBody packs instructions, text and images into one request', 
 
 test('buildResponsesBody adds the schema as a tool and as the text format', () => {
     const schema = { type: 'object', properties: { verdict: { type: 'string' } }, required: ['verdict'] };
-    const body = buildResponsesBody({ model: 'm', input: 'x', schema, schemaName: 'plan' });
+    const body = buildResponsesBody({ model: 'm', input: 'x', schema, schemaName: 'plan', schemaChannel: 'both' });
     assert.equal(body.tools.length, 1);
     assert.equal(body.tools[0].name, 'plan');
     assert.deepEqual(body.tools[0].parameters, schema);

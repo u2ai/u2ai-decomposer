@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 
 import { createRoleRunner } from '../src/roles/index.js';
 import { createRenderer, createPlainRenderer, formatDuration } from '../src/cli/renderer.js';
-import { requestTimeoutMs, streamUnsupported } from '../src/openai/client.js';
-import { createStreamReducer } from '../src/openai/stream.js';
+import { requestTimeoutMs, streamUnsupported } from '@u2ai/shared/openai-client';
+import { createStreamReducer } from '@u2ai/shared/openai-responses';
 
 /**
  * Run a function with the stdout and the stderr captured.

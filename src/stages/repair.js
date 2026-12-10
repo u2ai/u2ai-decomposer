@@ -21,7 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { RESTORE_VERIFY_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
 import { sniffImage } from '../openai/images.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 
 /**
  * Does the editor have to work on the picture the stage started with?

@@ -39,7 +39,7 @@ import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterInfo, decodeRgba } from '../image/raster.js';
 import { matrixAngles, matrixRectify, matrixToHomography, perspectiveRectify, quadAngles } from '../image/rectify.js';
 import { measureResidualSkew } from '../image/skew.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { sniffImage } from '../openai/images.js';
 import { scratchDir as scratchDirOf } from '../shared/scratch.js';
 

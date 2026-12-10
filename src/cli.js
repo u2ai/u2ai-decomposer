@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { loadConfig } from './config.js';
-import { createClient, resolveBackends } from './openai/client.js';
+import { createClient, resolveBackends } from '@u2ai/shared/openai-client';
 import { createJournal } from '@u2ai/shared/openai-journal';
 import { BATCH_SUBMITTED } from './openai/batch.js';
 import { createRenderer, createPlainRenderer, detectMode } from './cli/renderer.js';

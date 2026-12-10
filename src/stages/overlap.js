@@ -29,7 +29,7 @@ import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterCrop, rasterInfo, rasterPatch } from '../image/raster.js';
 import { imageModelFor, sniffImage } from '../openai/images.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { editorPrompt, pickPatches, planFragment } from './restore-plan.js';
 import { editFragment, verifyRepair } from './repair.js';
 import { scratchDir as scratchDirOf } from '../shared/scratch.js';

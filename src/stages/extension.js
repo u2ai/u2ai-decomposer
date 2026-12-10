@@ -19,7 +19,7 @@ import {
     rasterPatch,
 } from '../image/raster.js';
 import { imageModelFor, sniffImage } from '../openai/images.js';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { EXTEND_SCHEMA } from '../agent/schemas.js';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { scratchDir as scratchDirOf } from '../shared/scratch.js';

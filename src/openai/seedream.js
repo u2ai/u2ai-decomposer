@@ -36,7 +36,7 @@
  */
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ApiError, outOfCredit } from './errors.js';
+import { ApiError, outOfCredit } from '@u2ai/shared/openai-errors';
 import { sniffImage } from './images.js';
 
 /** Default model id of the seedream-5.5 route. */

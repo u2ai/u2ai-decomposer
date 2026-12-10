@@ -10,7 +10,7 @@
  */
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
-import { imagePart } from '../openai/responses.js';
+import { imagePart } from '@u2ai/shared/openai-responses';
 import { sniffImage } from '../openai/images.js';
 import { DECOMPOSER_KINDS } from './schemas.js';
 import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';

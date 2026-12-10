@@ -189,6 +189,20 @@ export const NANO_BANANA_RATIOS = Object.freeze([
 export const NANO_BANANA_RESOLUTIONS = Object.freeze(['1K', '2K', '4K', '8K']);
 
 /**
+ * The pixel budget of one tier of the Nano Banana family.
+ *
+ * The vendor builds the pixels itself, so the tier is what says the size of the answer: it is
+ * a budget of pixels, not a cap on the long side. The `1K` tier buys about a million pixels,
+ * the `8K` tier about sixty-seven million.
+ */
+const NANO_BANANA_TIER_PIXELS = Object.freeze({
+    '1K': 1024 * 1024,
+    '2K': 2048 * 2048,
+    '4K': 4096 * 4096,
+    '8K': 8192 * 8192,
+});
+
+/**
  * Fields of the image request that carry the size, the format and the quality.
  *
  * The Nano Banana family is tuned by a **tier** and a **shape**, not by a pixel frame: the
@@ -198,7 +212,7 @@ export const NANO_BANANA_RESOLUTIONS = Object.freeze(['1K', '2K', '4K', '8K']);
  * @returns {Record<string, string>}
  * @ai.hint pure
  */
-export function imageSizeFields({ size = null, model = null, format = null, quality = null } = {}) {
+export function imageSizeFields({ size = null, model = null, format = null, quality = null, resolution = null } = {}) {
     const fields = {};
     const asked = String(size ?? '').trim();
     const nano = isNanoBanana(model);
@@ -210,7 +224,19 @@ export function imageSizeFields({ size = null, model = null, format = null, qual
                 const ratio = `${Number(shape[1])}:${Number(shape[2])}`;
                 const known = NANO_BANANA_RATIOS.find((item) => item === ratio);
                 fields.aspect_ratio = known ?? nearestNanoBananaRatio(ratio);
+            } else {
+                // A pixel frame: the vendor builds the pixels itself, so the frame becomes
+                // the shape it stands for.
+                const parsed = parseImageSize(asked);
+                if (parsed) {
+                    fields.aspect_ratio = nearestNanoBananaRatio(`${parsed.width}:${parsed.height}`);
+                }
             }
+            // The tier of the frame, so the vendor draws at the size of the source and not
+            // at its own default — which is a thousand pixels wide, and the answer of a
+            // cut-out is then smaller than the picture it cuts.
+            const tier = resolution ?? nanoBananaTierOf(asked);
+            if (tier) fields.resolution = tier;
         } else {
             const parsed = parseImageSize(asked);
             fields.size = parsed ? formatSize(parsed) : nearestPreset({ width: 1024, height: 1024 });
@@ -222,6 +248,29 @@ export function imageSizeFields({ size = null, model = null, format = null, qual
     const level = String(quality ?? '').trim().toLowerCase();
     if (level && ['low', 'medium', 'high', 'auto'].includes(level)) fields.quality = level;
     return fields;
+}
+
+/**
+ * The tier of a frame, in the words of the API: `1K`, `2K`, `4K`, `8K`.
+ *
+ * The tier is what says the size of the answer of a family that builds the pixels itself:
+ * without it the vendor draws at its own default — a thousand pixels wide — and the picture
+ * of the caller shrinks under the very operation that was asked to keep it.
+ * @param {string} size the frame of the request, as `WIDTHxHEIGHT`
+ * @returns {string|null} the tier as the API spells it
+ * @ai.hint pure
+ */
+export function nanoBananaTierOf(size) {
+    const parsed = parseImageSize(size);
+    if (!parsed) return null;
+    const pixels = parsed.width * parsed.height;
+    // The smallest tier of the menu that holds the frame: the answer is then at least as
+    // big as the picture it was cut from, and never bigger than it has to be.
+    for (const tier of NANO_BANANA_RESOLUTIONS) {
+        const budget = NANO_BANANA_TIER_PIXELS[tier];
+        if (budget && budget >= pixels) return tier;
+    }
+    return NANO_BANANA_RESOLUTIONS[NANO_BANANA_RESOLUTIONS.length - 1];
 }
 
 /**

@@ -716,12 +716,12 @@ export async function createClient({
         images: {
             /**
              * Generate an image.
-             * @param {{ model?: string|null, prompt: string, size?: string|null, format?: string|null, quality?: string|null, background?: string|null, n?: number|null, signal?: AbortSignal|null }} params
+             * @param {{ model?: string|null, prompt: string, size?: string|null, format?: string|null, quality?: string|null, background?: string|null, n?: number|null, resolution?: string|null, signal?: AbortSignal|null }} params
              * @returns {Promise<{ images: Array<{ bytes: Buffer, mime: string }> }>}
              */
             async generate({
                 model = null, prompt, size = null, format = null, quality = null, background = null,
-                n = null, signal: callSignal = null,
+                n = null, resolution = null, signal: callSignal = null,
             } = {}) {
                 const wanted = model ?? config?.imageModel ?? config?.model ?? null;
                 // The hosts of `imagesBackends` are tried one after another inside `call`. When every
@@ -731,7 +731,7 @@ export async function createClient({
                 let lastError = null;
                 for (const [index, candidate] of chain.entries()) {
                     try {
-                        const fields = imageSizeFields({ size, model: candidate, format, quality });
+                        const fields = imageSizeFields({ size, model: candidate, format, quality, resolution });
                         const body = { model: candidate, prompt, ...fields };
                         if (n) body.n = n;
                         const bg = backgroundValue({ model: candidate, format, background });
@@ -758,18 +758,18 @@ export async function createClient({
             /**
              * Edit an image. The mask marks the area to change; without it the whole picture is
              * the source.
-             * @param {{ model?: string|null, prompt: string, image: { filename: string, mime?: string, bytes: Buffer }, mask?: { filename: string, mime?: string, bytes: Buffer }|null, size?: string|null, format?: string|null, quality?: string|null, background?: string|null, n?: number|null, signal?: AbortSignal|null }} params
+             * @param {{ model?: string|null, prompt: string, image: { filename: string, mime?: string, bytes: Buffer }, mask?: { filename: string, mime?: string, bytes: Buffer }|null, size?: string|null, format?: string|null, quality?: string|null, background?: string|null, n?: number|null, resolution?: string|null, signal?: AbortSignal|null }} params
              * @returns {Promise<{ images: Array<{ bytes: Buffer, mime: string }> }>}
              */
             async edit({
                 model = null, prompt, image, mask = null, size = null, format = null, quality = null,
-                background = null, n = null, signal: callSignal = null,
+                background = null, n = null, resolution = null, signal: callSignal = null,
             } = {}) {
                 const wanted = model ?? config?.imageModel ?? config?.model ?? null;
                 const chain = fallbackChain(config, wanted);
                 let lastError = null;
                 for (const [index, candidate] of chain.entries()) {
-                    const fields = imageSizeFields({ size, model: candidate, format, quality });
+                    const fields = imageSizeFields({ size, model: candidate, format, quality, resolution });
                     const bg = backgroundValue({ model: candidate, format, background });
                     const form = {
                         model: candidate,

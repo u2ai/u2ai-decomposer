@@ -147,6 +147,10 @@ test('Nano Banana 3 is asked by a shape and not by a pixel frame', () => {
     assert.equal(wide.output_format, 'png');
     // The extreme shapes are on the menu of the family.
     assert.equal(imageSizeFields({ size: '1:8', model: MODEL }).aspect_ratio, '1:8');
+    // The tier of the frame follows the frame: the vendor must draw at the size of the
+    // source, or the answer of a cut-out is smaller than the picture it cuts.
+    assert.equal(imageSizeFields({ size: '1920x1080', model: MODEL }).resolution, '2K');
+    assert.equal(imageSizeFields({ size: '1024x1024', model: MODEL }).resolution, '1K');
     // The rest of the house is unchanged.
     assert.equal(imageSizeFields({ size: '16:9', model: 'openai/gpt-image-2.6-sunburst' }).size, '1024x1024');
 });

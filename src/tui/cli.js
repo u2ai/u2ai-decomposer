@@ -96,6 +96,11 @@ export async function mainTui(argv = []) {
         cwd: process.cwd(),
         env: process.env,
         ascii: Boolean(parsed.flags.ascii),
+        name: 'ai-decompose',
+        // **The worker of the shell belongs to the package.** The shell of the house is
+        // shared, and the worker it watches is the one of ai-decompose: the default of
+        // the shell names a worker that is not there.
+        worker: WORKER_PATH,
     });
     const result = await app.run();
     for (const item of result.outputs ?? []) {

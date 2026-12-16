@@ -217,7 +217,7 @@ export function createRoleRunner({ client, config = {}, model = null, effort = n
 
                 // Run the calls and feed the results back to the model.
                 for (const [index, call] of calls.entries()) {
-                    const callId = call.callId ?? call.id ?? `call_${turn}_${index}`;
+                    const callId = call.apiCallId ?? call.callId ?? call.id ?? `call_${turn}_${index}`;
                     let output = '';
                     try {
                         output = await toolset.execute(call.name, call.arguments);

@@ -109,7 +109,7 @@ async function magickRun(exe, args, { cwd = process.cwd(), signal = null, timeou
  * @ai.hint io
  */
 export async function magickCrop({ exe, input, output, x, y, width, height, cwd = process.cwd(), signal = null }) {
-    const geometry = `${width}x${height}+${x}+${y}`;
+    const geometry = `${Math.ceil(width)}x${Math.ceil(height)}+${Math.floor(x)}+${Math.floor(y)}`;
     const outPath = path.isAbsolute(output) ? output : path.join(cwd, output);
     await mkdir(path.dirname(outPath), { recursive: true });
     await magickRun(exe, [input, '-crop', geometry, '+repage', outPath], { cwd, signal });
@@ -131,17 +131,17 @@ export async function magickSplit({ exe, input, outputDir, rows, cols, cwd = pro
     const identify = await magickRun(exe, [input, '-format', '%w %h', 'info:'], { cwd, signal });
     const [imgW, imgH] = identify.stdout.trim().split(/\s+/).map(Number);
     if (!imgW || !imgH) throw new Error(`Cannot read the dimensions of: ${input}`);
-    const tileW = Math.floor(imgW / cols);
-    const tileH = Math.floor(imgH / rows);
     const outAbs = path.isAbsolute(outputDir) ? outputDir : path.join(cwd, outputDir);
     await mkdir(outAbs, { recursive: true });
     const tiles = [];
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
-            const x = col * tileW;
-            const y = row * tileH;
-            const width = col === cols - 1 ? imgW - x : tileW;
-            const height = row === rows - 1 ? imgH - y : tileH;
+            const x = Math.floor((imgW * col) / cols);
+            const y = Math.floor((imgH * row) / rows);
+            const right = Math.ceil((imgW * (col + 1)) / cols);
+            const bottom = Math.ceil((imgH * (row + 1)) / rows);
+            const width = right - x;
+            const height = bottom - y;
             const geometry = `${width}x${height}+${x}+${y}`;
             const rel = path.join(outAbs, `${baseName}_r${row + 1}c${col + 1}.png`);
             await magickRun(exe, [input, '-crop', geometry, '+repage', rel], { cwd, signal });
@@ -267,8 +267,8 @@ export async function magickRemoveImagePadding({
         const info = await magickIdentify({ exe, input, cwd: dir, signal });
         if ((!normalized && (info.width !== width || info.height !== height))
             || !info.width || !info.height || originalWidth > width || originalHeight > height) return bytes;
-        const cropWidth = normalized ? Math.round((info.width * originalWidth) / width) : originalWidth;
-        const cropHeight = normalized ? Math.round((info.height * originalHeight) / height) : originalHeight;
+        const cropWidth = normalized ? Math.ceil((info.width * originalWidth) / width) : originalWidth;
+        const cropHeight = normalized ? Math.ceil((info.height * originalHeight) / height) : originalHeight;
         if (!cropWidth || !cropHeight || cropWidth > info.width || cropHeight > info.height) return bytes;
         const output = path.join(dir, `unpadded.${info.format.toLowerCase() || 'png'}`);
         await magickRun(exe, [input, '-crop', `${cropWidth}x${cropHeight}+0+0`, '+repage', output], { cwd: dir, signal });

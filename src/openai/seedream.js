@@ -229,7 +229,7 @@ export function normalizeLayerBox(box, baseFrame) {
     const width = right - left;
     const height = bottom - top;
     if (!(width > 0) || !(height > 0)) return null;
-    return { x: Math.round(left), y: Math.round(top), width: Math.round(width), height: Math.round(height) };
+    return { x: Math.floor(left), y: Math.floor(top), width: Math.ceil(width), height: Math.ceil(height) };
 }
 
 /**

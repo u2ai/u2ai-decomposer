@@ -177,7 +177,8 @@ test('the answer is read index by index: the base first, then the layers', () =>
     assert.equal(title.text.lines[0].runs[0].style.bold, true);
 
     // The second layer has no absolute box, so it is read on the canvas of the base.
-    assert.deepEqual(parsed.layers[1].box, { x: 8, y: 25, width: 84, height: 50 });
+    // Fractional edges round outwards: x/y down, width/height up.
+    assert.deepEqual(parsed.layers[1].box, { x: 8, y: 24, width: 84, height: 50 });
     assert.equal(parsed.ocr.length, 1);
 });
 

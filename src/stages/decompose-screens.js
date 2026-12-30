@@ -71,10 +71,10 @@ export function planScreens({ decomposition, frame, source, limits = {} } = {}) 
             continue;
         }
         const scaled = {
-            x: Math.round(Number(rect.x ?? 0) * scaleX),
-            y: Math.round(Number(rect.y ?? 0) * scaleY),
-            width: Math.round(Number(rect.width) * scaleX),
-            height: Math.round(Number(rect.height) * scaleY),
+            x: Math.floor(Number(rect.x ?? 0) * scaleX),
+            y: Math.floor(Number(rect.y ?? 0) * scaleY),
+            width: Math.ceil(Number(rect.width) * scaleX),
+            height: Math.ceil(Number(rect.height) * scaleY),
         };
         const box = clampRect(scaled, source);
         if (box.width < minScreenSide || box.height < minScreenSide) {

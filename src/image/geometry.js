@@ -112,8 +112,8 @@ export async function applyGeometry({
     const maxX = Math.max(...xs);
     const minY = Math.min(...ys);
     const maxY = Math.max(...ys);
-    const outWidth = Math.max(1, Math.round(maxX - minX));
-    const outHeight = Math.max(1, Math.round(maxY - minY));
+    const outWidth = Math.max(1, Math.ceil(maxX - minX));
+    const outHeight = Math.max(1, Math.ceil(maxY - minY));
 
     const out = { width: outWidth, height: outHeight, channels: 4, data: Buffer.alloc(outWidth * outHeight * 4) };
     const pixel = [0, 0, 0, 0];

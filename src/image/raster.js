@@ -88,8 +88,8 @@ async function resvgPng(bytes, { width = null, height = null } = {}) {
     };
     const base = render({});
     // One named side means "fit that side and keep the ratio", so the other side stays free.
-    if (width && !height) return render({ fitTo: { mode: 'width', value: Math.max(1, Math.round(width)) } });
-    if (height && !width) return render({ fitTo: { mode: 'height', value: Math.max(1, Math.round(height)) } });
+    if (width && !height) return render({ fitTo: { mode: 'width', value: Math.max(1, Math.ceil(width)) } });
+    if (height && !width) return render({ fitTo: { mode: 'height', value: Math.max(1, Math.ceil(height)) } });
     if (!width && !height) return base;
     const box = fitBox(base.width, base.height, width, height);
     if (box.width === base.width && box.height === base.height) return base;
@@ -144,9 +144,9 @@ export function fitBox(sourceWidth, sourceHeight, cellWidth, cellHeight) {
         return { x: 0, y: 0, width: Math.max(1, cellWidth), height: Math.max(1, cellHeight), scale: 1 };
     }
     const scale = Math.min(cellWidth / sourceWidth, cellHeight / sourceHeight);
-    const width = Math.max(1, Math.round(sourceWidth * scale));
-    const height = Math.max(1, Math.round(sourceHeight * scale));
-    return { x: Math.round((cellWidth - width) / 2), y: Math.round((cellHeight - height) / 2), width, height, scale };
+    const width = Math.max(1, Math.ceil(sourceWidth * scale));
+    const height = Math.max(1, Math.ceil(sourceHeight * scale));
+    return { x: Math.floor((cellWidth - width) / 2), y: Math.floor((cellHeight - height) / 2), width, height, scale };
 }
 export async function rasterInfo(file, { cwd = process.cwd(), engine = 'auto' } = {}) {
     const abs = toAbs(cwd, file);
@@ -266,8 +266,8 @@ export async function decodeRgba(bytes, preferred = 'auto', maxSide = null) {
     if (active?.name !== 'canvas') throw new Error('No local raster engine: install sharp or canvas.');
     const image = await active.lib.loadImage(bytes);
     const scale = maxSide ? Math.min(1, maxSide / Math.max(image.width, image.height)) : 1;
-    const width = Math.max(1, Math.round(image.width * scale));
-    const height = Math.max(1, Math.round(image.height * scale));
+    const width = Math.max(1, Math.ceil(image.width * scale));
+    const height = Math.max(1, Math.ceil(image.height * scale));
     const surface = active.lib.createCanvas(width, height);
     const ctx = surface.getContext('2d');
     ctx.drawImage(image, 0, 0, width, height);
@@ -356,7 +356,7 @@ export async function encodeRgba(frame, preferred = 'auto') {
  * @ai.hint io
  */
 export async function rasterScale(frame, width, height, preferred = 'auto') {
-    return await scaleRgba(frame, Math.max(1, Math.round(width)), Math.max(1, Math.round(height)), preferred);
+    return await scaleRgba(frame, Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)), preferred);
 }
 
 /**
@@ -704,10 +704,10 @@ export async function rasterDetectFakeTransparency({ input, cwd = process.cwd(),
 export async function rasterCrop({ input, output, x = 0, y = 0, width, height, cwd = process.cwd(), signal, engine = 'auto' }) {
     const bytes = await readFile(toAbs(cwd, input));
     signal?.throwIfAborted();
-    const left = Math.max(0, Math.round(x));
-    const top = Math.max(0, Math.round(y));
-    const cropWidth = Math.max(1, Math.round(width));
-    const cropHeight = Math.max(1, Math.round(height));
+    const left = Math.max(0, Math.floor(x));
+    const top = Math.max(0, Math.floor(y));
+    const cropWidth = Math.max(1, Math.ceil(width));
+    const cropHeight = Math.max(1, Math.ceil(height));
     const active = await getEngine(engine);
     const outAbs = toAbs(cwd, output);
     await mkdir(path.dirname(outAbs), { recursive: true });
@@ -752,8 +752,8 @@ export async function rasterCrop({ input, output, x = 0, y = 0, width, height, c
  * @ai.hint io
  */
 export async function rasterFitToBox({ input, output, width, height, cwd = process.cwd(), signal, engine = 'auto' }) {
-    const targetWidth = Math.max(1, Math.round(width));
-    const targetHeight = Math.max(1, Math.round(height));
+    const targetWidth = Math.max(1, Math.ceil(width));
+    const targetHeight = Math.max(1, Math.ceil(height));
     const bytes = await readFile(toAbs(cwd, input));
     signal?.throwIfAborted();
     const frame = await decodeRgba(bytes, engine);
@@ -803,10 +803,10 @@ export async function rasterPatch({
     signal?.throwIfAborted();
 
     const box = {
-        x: Math.max(0, Math.round(x)),
-        y: Math.max(0, Math.round(y)),
-        width: Math.max(1, Math.round(width ?? frame.width)),
-        height: Math.max(1, Math.round(height ?? frame.height)),
+        x: Math.max(0, Math.floor(x)),
+        y: Math.max(0, Math.floor(y)),
+        width: Math.max(1, Math.ceil(width ?? frame.width)),
+        height: Math.max(1, Math.ceil(height ?? frame.height)),
     };
     // A patch wider or taller than the frame cannot be placed honestly; refusing is better than
     // silently clipping the repair into a corner of the screen.
@@ -893,15 +893,15 @@ export async function rasterFitToSourceFrame({ bytes, width, height, engine = 'a
     const source = await decodeRgba(bytes, active.name);
     if (!source.width || !source.height) return null;
     const scale = Math.max(width / source.width, height / source.height);
-    const scaledW = Math.round(source.width * scale);
-    const scaledH = Math.round(source.height * scale);
+    const scaledW = Math.ceil(source.width * scale);
+    const scaledH = Math.ceil(source.height * scale);
     const cropX = (scaledW - width) / scaledW;
     const cropY = (scaledH - height) / scaledH;
     const badCrop = cropX > 1 / 16 || cropY > 1 / 16;
     if (badCrop) {
         const s = Math.min(width / source.width, height / source.height);
-        const outW = Math.max(1, Math.round(source.width * s));
-        const outH = Math.max(1, Math.round(source.height * s));
+        const outW = Math.max(1, Math.ceil(source.width * s));
+        const outH = Math.max(1, Math.ceil(source.height * s));
         const out = { width: outW, height: outH, channels: 4, data: Buffer.alloc(outW * outH * 4) };
         for (let row = 0; row < outH; row++) {
             const srcRow = Math.min(source.height - 1, Math.floor(row / s));
@@ -918,8 +918,8 @@ export async function rasterFitToSourceFrame({ bytes, width, height, engine = 'a
         return await encodePng(out, active.name);
     }
     // Cover + center-crop via canvas drawImage.
-    const offsetX = Math.round((width - scaledW) / 2);
-    const offsetY = Math.round((height - scaledH) / 2);
+    const offsetX = Math.floor((width - scaledW) / 2);
+    const offsetY = Math.floor((height - scaledH) / 2);
     const surface = active.lib.createCanvas(width, height);
     const ctx = surface.getContext('2d');
     ctx.imageSmoothingEnabled = true;
@@ -989,15 +989,15 @@ export async function rasterTrim({ input, output = input, cwd = process.cwd(), s
 export async function rasterSplit({ input, outputDir, rows, cols, cwd = process.cwd(), signal, baseName = 'tile', engine = 'auto' }) {
     const info = await rasterInfo(input, { cwd, engine });
     if (!info.width || !info.height) throw new Error(`Cannot read the dimensions of: ${input}`);
-    const tileW = Math.floor(info.width / cols);
-    const tileH = Math.floor(info.height / rows);
     const tiles = [];
     for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
-            const x = col * tileW;
-            const y = row * tileH;
-            const width = col === cols - 1 ? info.width - x : tileW;
-            const height = row === rows - 1 ? info.height - y : tileH;
+            const x = Math.floor((info.width * col) / cols);
+            const y = Math.floor((info.height * row) / rows);
+            const right = Math.ceil((info.width * (col + 1)) / cols);
+            const bottom = Math.ceil((info.height * (row + 1)) / rows);
+            const width = right - x;
+            const height = bottom - y;
             const rel = `${outputDir}/${baseName}_r${row + 1}c${col + 1}.png`;
             const cut = await rasterCrop({ input, output: rel, x, y, width, height, cwd, signal, engine });
             tiles.push({ rel, row: row + 1, col: col + 1, x, y, width, height, bytes: cut.bytes });
@@ -1026,8 +1026,8 @@ export async function rasterPadImageBytes({
     if (!active) return null;
     const info = await rasterInfoFromBytes(bytes, active);
     if (!info.width || !info.height) throw new Error('Cannot read the dimensions of the input image.');
-    const left = Math.max(0, Math.round(Number(offsetX) || 0));
-    const top = Math.max(0, Math.round(Number(offsetY) || 0));
+    const left = Math.max(0, Math.floor(Number(offsetX) || 0));
+    const top = Math.max(0, Math.floor(Number(offsetY) || 0));
     const width = Math.max(
         Math.ceil((info.width + left) / 16) * 16,
         Math.ceil(Math.max(1, Number(targetWidth) || 1) / 16) * 16,
@@ -1084,8 +1084,8 @@ export async function rasterRemoveImagePadding({ bytes, width, height, originalW
     const info = await rasterInfoFromBytes(bytes, active);
     if ((!normalized && (info.width !== width || info.height !== height))
         || !info.width || !info.height || originalWidth > width || originalHeight > height) return bytes;
-    const cropWidth = normalized ? Math.round(info.width * originalWidth / width) : originalWidth;
-    const cropHeight = normalized ? Math.round(info.height * originalHeight / height) : originalHeight;
+    const cropWidth = normalized ? Math.ceil(info.width * originalWidth / width) : originalWidth;
+    const cropHeight = normalized ? Math.ceil(info.height * originalHeight / height) : originalHeight;
     if (!cropWidth || !cropHeight || cropWidth > info.width || cropHeight > info.height) return bytes;
     if (active.name === 'sharp') {
         return await active.lib(bytes).extract({ left: 0, top: 0, width: cropWidth, height: cropHeight }).png().toBuffer();

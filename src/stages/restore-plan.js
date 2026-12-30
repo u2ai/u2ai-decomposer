@@ -54,11 +54,11 @@ export const FRAGMENT_MARGIN = 24;
  * @ai.hint pure
  */
 export function planFragment(patch, { frameWidth, frameHeight, margin = FRAGMENT_MARGIN, minSide = MIN_FRAGMENT_SIDE }) {
-    const clamp = (value, max) => Math.max(0, Math.min(Math.round(value), max));
+    const clamp = (value, max) => Math.max(0, Math.min(Math.floor(value), max));
     let x = clamp(patch.x - margin, frameWidth - 1);
     let y = clamp(patch.y - margin, frameHeight - 1);
-    let width = Math.min(Math.round(patch.width + margin * 2), frameWidth - x);
-    let height = Math.min(Math.round(patch.height + margin * 2), frameHeight - y);
+    let width = Math.min(Math.ceil(patch.width + margin * 2), frameWidth - x);
+    let height = Math.min(Math.ceil(patch.height + margin * 2), frameHeight - y);
     const grown = width < minSide || height < minSide;
     // Grow outwards first, and only towards the far edge once the near one has been paid back.
     if (width < minSide) {

@@ -182,8 +182,8 @@ export async function matrixRectify({
     const xs = corners.map((point) => point.x);
     const ys = corners.map((point) => point.y);
     const origin = { x: Math.min(...xs), y: Math.min(...ys) };
-    const width = Math.max(1, Math.round(outputSize?.width || Math.max(...xs) - origin.x));
-    const height = Math.max(1, Math.round(outputSize?.height || Math.max(...ys) - origin.y));
+    const width = Math.max(1, Math.ceil(outputSize?.width || Math.max(...xs) - origin.x));
+    const height = Math.max(1, Math.ceil(outputSize?.height || Math.max(...ys) - origin.y));
 
     const out = warpByHomography({ source, h: inverse, width, height, origin, signal });
     const png = await encodeRgba(out, engine);

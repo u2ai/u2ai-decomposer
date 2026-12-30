@@ -167,10 +167,10 @@ export function layerSlug(name, index) {
  */
 export function clampBox(box, frame) {
     if (!frame?.width || !frame?.height) return null;
-    const x = Math.max(0, Math.min(Math.round(box.x), frame.width - 1));
-    const y = Math.max(0, Math.min(Math.round(box.y), frame.height - 1));
-    const width = Math.min(Math.round(box.width), frame.width - x);
-    const height = Math.min(Math.round(box.height), frame.height - y);
+    const x = Math.max(0, Math.min(Math.floor(box.x), frame.width - 1));
+    const y = Math.max(0, Math.min(Math.floor(box.y), frame.height - 1));
+    const width = Math.min(Math.ceil(box.width), frame.width - x);
+    const height = Math.min(Math.ceil(box.height), frame.height - y);
     if (width < 1 || height < 1) return null;
     return { x, y, width, height };
 }

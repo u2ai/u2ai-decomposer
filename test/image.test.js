@@ -226,6 +226,12 @@ test('a crop rectangle is clamped to the frame', () => {
     assert.deepEqual(clampRect({ x: 90, y: 70, width: 40, height: 30 }, frame), { x: 90, y: 70, width: 10, height: 10 });
 });
 
+test('a fractional crop rectangle rounds x/y down and width/height up', () => {
+    const frame = { width: 100, height: 80 };
+    assert.deepEqual(clampRect({ x: 10.7, y: 5.2, width: 20.1, height: 30.9 }, frame),
+        { x: 10, y: 5, width: 21, height: 31 });
+});
+
 test('the pad grows the frame and the unpad takes it back', needsEngine, async () => {
     const bytes = await readFile(EXAMPLE);
     const padded = await padToSize(bytes, { targetWidth: 1200, targetHeight: 900, engine });

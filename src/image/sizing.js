@@ -38,8 +38,8 @@ export function computeSize(aspect = '1:1', resolution = '1k') {
     const [w, h] = aspect.split(':').map(Number);
     const base = resolution === '2k' ? 2048 : 1024;
     const ratio = w / h;
-    if (ratio >= 1) return { width: base, height: Math.round(base / ratio) };
-    return { width: Math.round(base * ratio), height: base };
+    if (ratio >= 1) return { width: base, height: Math.ceil(base / ratio) };
+    return { width: Math.ceil(base * ratio), height: base };
 }
 
 /**
@@ -55,7 +55,7 @@ export function computeSize(aspect = '1:1', resolution = '1k') {
  */
 export function fitBox(width, height, maxW, maxH) {
     const scale = Math.min(maxW / width, maxH / height, 1);
-    return { width: Math.round(width * scale), height: Math.round(height * scale) };
+    return { width: Math.ceil(width * scale), height: Math.ceil(height * scale) };
 }
 
 /**

@@ -42,7 +42,7 @@ export async function padToSize(bytes, { targetWidth = null, targetHeight = null
  */
 export async function padBand(bytes, { fraction = 0.125, engine = 'auto', alphaThreshold = 0.05 } = {}) {
     const frame = await decodeRgba(bytes, engine);
-    const band = Math.max(1, Math.round(Math.max(frame.width, frame.height) * Math.max(0, fraction)));
+    const band = Math.max(1, Math.ceil(Math.max(frame.width, frame.height) * Math.max(0, fraction)));
     const width = frame.width + band * 2;
     const height = frame.height + band * 2;
     const data = Buffer.alloc(width * height * 4);

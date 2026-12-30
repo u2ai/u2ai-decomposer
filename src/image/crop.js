@@ -32,10 +32,10 @@ import { rasterCrop, rasterInfo } from './raster.js';
  * @ai.hint pure
  */
 export function clampRect(rect, frame) {
-    const x = Math.max(0, Math.min(Math.round(rect.x ?? 0), Math.max(0, frame.width - 1)));
-    const y = Math.max(0, Math.min(Math.round(rect.y ?? 0), Math.max(0, frame.height - 1)));
-    const width = Math.max(1, Math.min(Math.round(rect.width ?? frame.width), frame.width - x));
-    const height = Math.max(1, Math.min(Math.round(rect.height ?? frame.height), frame.height - y));
+    const x = Math.max(0, Math.min(Math.floor(rect.x ?? 0), Math.max(0, frame.width - 1)));
+    const y = Math.max(0, Math.min(Math.floor(rect.y ?? 0), Math.max(0, frame.height - 1)));
+    const width = Math.max(1, Math.min(Math.ceil(rect.width ?? frame.width), frame.width - x));
+    const height = Math.max(1, Math.min(Math.ceil(rect.height ?? frame.height), frame.height - y));
     return { x, y, width, height };
 }
 

@@ -301,11 +301,11 @@ export async function perspectiveRectify({
 
     const [a, b, c, d] = quad;
     // Destination rectangle: the quad's own measured extent, unless the caller fixed the size.
-    const destWidth = Math.max(1, Math.round(outputSize?.width || Math.max(
+    const destWidth = Math.max(1, Math.ceil(outputSize?.width || Math.max(
         Math.hypot(b.x - a.x, b.y - a.y),
         Math.hypot(d.x - c.x, d.y - c.y),
     )));
-    const destHeight = Math.max(1, Math.round(outputSize?.height || Math.max(
+    const destHeight = Math.max(1, Math.ceil(outputSize?.height || Math.max(
         Math.hypot(c.x - a.x, c.y - a.y),
         Math.hypot(d.x - b.x, d.y - b.y),
     )));

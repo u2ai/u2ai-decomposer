@@ -97,7 +97,7 @@ export function extensionTarget(size, padFraction = 0.125, edges = 'bottom') {
     if (!Number.isFinite(fraction) || fraction <= 0) return null;
     const list = edgeList(edges);
     if (!list.length) return null;
-    const band = Math.max(1, Math.round(Math.max(width, height) * fraction));
+    const band = Math.max(1, Math.ceil(Math.max(width, height) * fraction));
     const offsets = {
         top: list.includes('top') ? band : 0,
         right: list.includes('right') ? band : 0,
@@ -169,7 +169,7 @@ export function bandInnerSide(edge) {
  * @ai.hint pure
  */
 export function bandPatchRect(rect, side, overlap) {
-    const span = Math.max(0, Math.round(Number(overlap) || 0));
+    const span = Math.max(0, Math.ceil(Number(overlap) || 0));
     const out = { ...rect };
     if (!span) return out;
     if (side === 'top') {
@@ -234,7 +234,7 @@ export function seamDelta(before, after, width, height, {
     edge = 'bottom', fraction = 0.06, offsetX = 0, offsetY = 0,
 } = {}) {
     const horizontal = edge === 'top' || edge === 'bottom';
-    const size = Math.max(1, Math.round((horizontal ? height : width) * Math.max(0, fraction)));
+    const size = Math.max(1, Math.ceil((horizontal ? height : width) * Math.max(0, fraction)));
     let sum = 0;
     let changed = 0;
     let seen = 0;
@@ -580,7 +580,7 @@ export async function runExtension(state, notify = () => {}) {
                 const side = bandInnerSide(rect.edge);
                 const span = side === 'top' || side === 'bottom' ? rect.height : rect.width;
                 const source = side === 'top' || side === 'bottom' ? before.height : before.width;
-                const overlap = Math.max(1, Math.min(span, Math.round(source * seamFraction)));
+                const overlap = Math.max(1, Math.min(span, Math.ceil(source * seamFraction)));
                 const patch = bandPatchRect(rect, side, overlap);
                 await rasterCrop({
                     input: answerAbs,

@@ -51,8 +51,11 @@ test('the symbolic link out of the root is refused', async () => {
   const outside = await tempDir();
   try {
     await writeFile(path.join(outside, 'data.txt'), 'no', 'utf8');
-    await symlink(outside, path.join(root, 'link'), 'dir');
-    await assert.rejects(() => resolveInside(root, 'link/data.txt'), /symbolic link leaves the working directory/);
+    // A link directly under the root is a project of the house and is trusted; a link
+    // deeper inside the root is not, and may not lead out of the working directory.
+    await mkdir(path.join(root, 'sub'), { recursive: true });
+    await symlink(outside, path.join(root, 'sub', 'link'), 'dir');
+    await assert.rejects(() => resolveInside(root, 'sub/link/data.txt'), /symbolic link leaves the working directory/);
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });

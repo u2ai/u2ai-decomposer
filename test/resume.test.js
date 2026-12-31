@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 
 import { resumeFromWorkDir, latestBatch } from '../src/shared/resume.js';
 import { screenNameOf } from '../src/shared/names.js';
@@ -208,8 +208,39 @@ test('a run without artifacts keeps the pictures it was given', async () => {
     }
 });
 
+/**
+ * A fresh directory on a file system that keeps the modification time. The RAM disk of the
+ * house (R:\Temp) ignores `utimes`, so the test of the runs needs a real volume.
+ * @returns {Promise<string>}
+ */
+async function mtimeRoot() {
+    const probeTime = new Date('2026-11-14T09:24:00Z');
+    const bases = [
+        os.tmpdir(),
+        path.join(os.homedir(), 'AppData', 'Local', 'Temp'),
+        os.homedir(),
+        process.cwd(),
+    ];
+    for (const base of bases) {
+        try {
+            await mkdir(base, { recursive: true });
+            const root = await mkdtemp(path.join(base, 'ai-decompose-resume-'));
+            const probe = path.join(root, 'probe.txt');
+            await writeFile(probe, 'probe');
+            await utimes(probe, probeTime, probeTime);
+            const info = await stat(probe);
+            await rm(probe, { force: true });
+            if (Math.abs(info.mtimeMs - probeTime.getTime()) < 1000) return root;
+            await rm(root, { recursive: true, force: true });
+        } catch {
+            // Try the next volume.
+        }
+    }
+    throw new Error('A file system that keeps the modification time is needed for this test.');
+}
+
 test('only the files of the last run are taken from a directory', async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), 'ai-decompose-resume-'));
+    const root = await mtimeRoot();
     try {
         await workDirAt(root, 'rectified', [
             ['app-left.png', '2026-11-14T09:24:00Z'],

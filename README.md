@@ -660,6 +660,13 @@ refused, with a warning: the split is expensive and it changes the shape of the 
 - `director` — the text role names the layers with a box and the harness cuts those boxes out of
   the pixels of the screen.
 
+Every image-model layer route (seedream, Nano Banana 3, gpt-image-3 and the Nano Banana 3 SVG
+mode) also saves the raw JSON answer of the request as `layers/response.json`, referenced from
+`decomposition.json` as `layerResponse`. The file is an envelope with the route, model, host,
+task id, target and prompt, and the untouched answer under `response`: the layer names,
+descriptions, OCR texts and text styles (including font families and sizes) stay there even
+when the harness uses only a part of them.
+
 `auto` (the default) picks `seedream`, `nano-banana` or `gpt-image` when the layer model is one of them and a
 host of the route has a key, and `director` otherwise. The layer model is `stages.resolve.layerModel`
 when set, then `--image-model`, then `seedream-5-5`. In the SVG format the route always asks the

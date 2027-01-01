@@ -326,7 +326,7 @@ export function parseNanoBananaLayers(result, { coordinateFrame = null } = {}) {
  *   coordinateFrame?: { width: number, height: number }|null, signal?: AbortSignal,
  *   timeoutMs?: number, onPoll?: Function, onWarn?: Function, pollIntervalMs?: number|null }} options
  * @returns {Promise<{ base: object|null, layers: object[], ocr: object[], raw: object,
- *   taskId: string|null, host: string|null }>}
+ *   taskId: string|null, host: string|null, model: string }>}
  * @exports
  * @ai.hint io
  */
@@ -365,7 +365,7 @@ export async function decomposeNanoBananaLayers({
         what: 'The Nano Banana 3 layer decomposition',
         noResult: 'The Nano Banana 3 answer carries neither a task id nor a decomposition result.',
     });
-    return { ...parseNanoBananaLayers(raw, { coordinateFrame }), raw, taskId, host };
+    return { ...parseNanoBananaLayers(raw, { coordinateFrame }), raw, taskId, host, model: apiModel };
 }
 
 /**

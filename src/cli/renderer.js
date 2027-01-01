@@ -315,6 +315,9 @@ export function createPlainRenderer({ verbose = false, mode = 'plain' } = {}) {
             case 'resolve.layers':
                 if (verbose) console.log(`  layers: ${e.count}`);
                 break;
+            case 'resolve.layers.response':
+                if (verbose) console.log(`  layer response: ${e.path}`);
+                break;
             case 'resolve.json':
                 console.log(`  the decomposition is written: ${e.path} (${e.screens} screens)`);
                 break;
@@ -640,6 +643,9 @@ export function createRenderer({ verbose = false, mode = 'plain' } = {}) {
                 break;
             case 'resolve.layers':
                 if (verbose) say(`  layers: ${e.count}`);
+                break;
+            case 'resolve.layers.response':
+                if (verbose) say(paint(`  layer response: ${e.path}`, COLORS.dim));
                 break;
             case 'resolve.json':
                 say(paint(`  the decomposition is written: ${e.path} (${e.screens} screens)`, COLORS.dim));

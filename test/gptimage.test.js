@@ -252,6 +252,14 @@ test('resolve splits a screen with gpt-image-3 and writes the base and the layer
         assert.equal(saved.layers[0].path, 'layers/01-card.png');
         assert.equal(saved.layerBase.path, 'layers/00-base.png');
         assert.deepEqual(saved.layerFrame, { width: 80, height: 60 });
+        assert.equal(saved.layerResponse.path, 'layers/response.json');
+        assert.equal(saved.layerResponse.route, 'gpt-image');
+        assert.equal(saved.layerResponse.model, 'gpt-image-3');
+        assert.equal(saved.layerResponse.taskId, 'task-gpt3-1');
+        const response = JSON.parse(await readFile(path.join(root, 'layers', 'response.json'), 'utf8'));
+        assert.equal(response.kind, 'u2ai-layer-decomposition-response');
+        assert.equal(response.target, rel);
+        assert.equal(response.response.data.result.images[0].layers[1].name, 'card');
         const written = await sharp(path.join(root, 'layers', '01-card.png')).metadata();
         assert.deepEqual([written.width, written.height], [80, 60]);
     } finally {

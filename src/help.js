@@ -142,6 +142,9 @@ Config:
   --image-model, then seedream-5-5). Without a key the text role splits the
   screen instead. stages.resolve.layerFormat = svg asks Gemini Nano Banana 3
   for its editable multi-layer SVG (task: svg; Ext uses svg_layering).
+  The raw JSON answer of the layer request is saved as layers/response.json
+  (referenced as layerResponse in decomposition.json), with the OCR texts and
+  styles the vendor returned.
   plan.enabled turns the reception off: the run then does the usual work.
   plan.maxTurns is the budget of the reception.
   limits.maxPossibleTurns is the ceiling of the turns of one role call: the budget

@@ -326,6 +326,17 @@ test('the seedream split brings every layer to the size of its box', async () =>
                                 description: 'the logo of the page',
                                 background: 'transparent',
                                 bounding_box: { absolute: [10, 8, 130, 48], normalized: [31, 33, 406, 200] },
+                                text_recognition: {
+                                    text: 'Studio',
+                                    lines: [{
+                                        text: 'Studio',
+                                        bounding_box: { absolute: [14, 12, 100, 28], normalized: [4, 5, 31, 11] },
+                                        runs: [{
+                                            text: 'Studio',
+                                            style: { font_family: 'Inter', font_size: 18, font_weight: 700 },
+                                        }],
+                                    }],
+                                },
                             },
                         ],
                     }],
@@ -362,6 +373,23 @@ test('the seedream split brings every layer to the size of its box', async () =>
         assert.deepEqual(saved.layers[0].box, { x: 10, y: 8, width: 120, height: 40 });
         assert.equal(saved.layerBase.path, 'layers/00-base.png');
         assert.deepEqual(saved.layerFrame, { width: 320, height: 240 });
+        assert.equal(saved.layerResponse.path, 'layers/response.json');
+        assert.equal(saved.layerResponse.route, 'seedream');
+        assert.equal(saved.layerResponse.model, 'seedream-5-5');
+        assert.equal(saved.layerResponse.host, 'fake-host');
+        assert.equal(saved.layerResponse.taskId, 'task-1');
+        const response = JSON.parse(await readFile(path.join(root, 'layers', 'response.json'), 'utf8'));
+        assert.equal(response.kind, 'u2ai-layer-decomposition-response');
+        assert.equal(response.route, 'seedream');
+        assert.equal(response.model, 'seedream-5-5');
+        assert.equal(response.host, 'fake-host');
+        assert.equal(response.taskId, 'task-1');
+        assert.equal(response.target, 'decomposition/screens/01-home.png');
+        assert.match(response.prompt, /tightest rectangle/);
+        assert.equal(response.response.data.status, 'completed');
+        const rawLayer = response.response.data.result.images[0].layers[1];
+        assert.equal(rawLayer.text_recognition.lines[0].runs[0].style.font_family, 'Inter');
+        assert.equal(rawLayer.name, 'Nav logo');
 
         // The file of a layer is scaled on its own by the model: it is brought to the box.
         const written = await sharp(path.join(root, 'layers', '01-nav-logo.png')).metadata();

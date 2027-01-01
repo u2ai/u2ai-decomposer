@@ -35,8 +35,8 @@
  * @depends node:path, node:fs/promises, agent/schemas, agent/paths, agent/tool-specs,
  *   image/raster, image/sizing, openai/images, openai/responses, openai/seedream, roles/index
  * @usedBy shared/pipeline
- * @exports runResolve, LAYERS_DIR, DECOMPOSITION_FILE, DIRECTOR_TOOLS, resolveLayerSource,
- *   resolveLayerModel
+ * @exports runResolve, LAYERS_DIR, LAYER_RESPONSE_FILE, DECOMPOSITION_FILE, DIRECTOR_TOOLS,
+ *   resolveLayerSource, resolveLayerModel
  * @ai.tags decomposition, output, layers
  * @ai.hint keep
  */
@@ -69,6 +69,9 @@ import {
 
 /** Directory of the layer files, next to the decomposition JSON. */
 export const LAYERS_DIR = 'layers';
+
+/** The raw JSON answer of the layer request, saved next to the layers. */
+export const LAYER_RESPONSE_FILE = 'response.json';
 
 /** The name of the final file. */
 export const DECOMPOSITION_FILE = 'decomposition.json';
@@ -175,6 +178,46 @@ export function layerSlug(name, index) {
         .toLowerCase()
         .slice(0, 32);
     return clean || `layer-${index + 1}`;
+}
+
+/**
+ * Save the raw answer of the layer request next to the layers.
+ *
+ * The parser keeps only the fields the harness needs; the answer of the vendor also carries
+ * names, descriptions, OCR texts, styles and the other hints that help a person understand
+ * where to dig. The file is a small envelope: who answered (route, model, host, taskId), what
+ * was asked (target, prompt), and the answer itself under `response`, untouched.
+ * @param {{ root: string, layersDir: string, route: string, model?: string|null,
+ *   host?: string|null, taskId?: string|null, target: string, prompt?: string|null,
+ *   response?: object|null }} options
+ * @returns {Promise<{ path: string, route: string, model: string|null, host: string|null,
+ *   taskId: string|null, bytes: number }>}
+ * @ai.hint io
+ */
+async function saveLayerResponse({
+    root, layersDir, route, model = null, host = null, taskId = null, target, prompt = '', response = null,
+}) {
+    const file = path.join(layersDir, LAYER_RESPONSE_FILE);
+    const document = {
+        kind: 'u2ai-layer-decomposition-response',
+        route: String(route ?? ''),
+        model: model ? String(model) : null,
+        host: host ? String(host) : null,
+        taskId: taskId ? String(taskId) : null,
+        target: toPosix(target ?? ''),
+        prompt: String(prompt ?? ''),
+        response: response ?? null,
+    };
+    const text = `${JSON.stringify(document, null, 2)}\n`;
+    await writeFileAtomic(file, text);
+    return {
+        path: toPosix(path.relative(root, file)),
+        route: document.route,
+        model: document.model,
+        host: document.host,
+        taskId: document.taskId,
+        bytes: Buffer.byteLength(text),
+    };
 }
 
 /**
@@ -393,6 +436,10 @@ export async function runResolve(state, notify = () => {}) {
                 notify,
             });
             resolved.layers = split.layers;
+            if (split.response) {
+                resolved.layerResponse = split.response;
+                notify({ type: 'resolve.layers.response', ...split.response });
+            }
             if (split.layers.length || split.svg) {
                 resolved.layersTarget = target.rel;
                 resolved.layerFrame = split.frame;
@@ -566,6 +613,17 @@ async function splitLayersWithSeedream({ root, outDir, target, config, channels,
 
     // The base picture is the canvas the boxes live in, so it is written first and its own size
     // becomes the frame of the layers.
+    const layerResponse = await saveLayerResponse({
+        root,
+        layersDir,
+        route: 'seedream',
+        model,
+        host: decomposition.host,
+        taskId: decomposition.taskId,
+        target,
+        prompt,
+        response: decomposition.raw,
+    });
     let base = null;
     let baseFrame = decomposition.base?.size?.width
         ? { width: decomposition.base.size.width, height: decomposition.base.size.height }
@@ -637,7 +695,7 @@ async function splitLayersWithSeedream({ root, outDir, target, config, channels,
         });
     }
 
-    return { layers, frame: baseFrame, base };
+    return { layers, frame: baseFrame, base, response: layerResponse };
 }
 
 /**
@@ -696,8 +754,20 @@ async function splitLayersWithNanoBanana({ root, outDir, target, config, channel
         });
     } catch (error) {
         warnings.push(`resolve: the Nano Banana 3 layer split failed (${model}): ${error?.message ?? error}`);
-        return { layers: [], frame: null, base: null };
+        return { layers: [], frame: null, base: null, response: null };
     }
+
+    const layerResponse = await saveLayerResponse({
+        root,
+        layersDir,
+        route: 'nano-banana',
+        model: decomposition.model ?? model,
+        host: decomposition.host,
+        taskId: decomposition.taskId,
+        target,
+        prompt,
+        response: decomposition.raw,
+    });
 
     let base = null;
     let baseFrame = decomposition.base?.size?.width && decomposition.base?.size?.height
@@ -760,7 +830,7 @@ async function splitLayersWithNanoBanana({ root, outDir, target, config, channel
             z: Number.isFinite(raw?.z) ? raw.z : layers.length + 1,
         });
     }
-    return { layers, frame: baseFrame, base };
+    return { layers, frame: baseFrame, base, response: layerResponse };
 }
 
 /**
@@ -819,8 +889,20 @@ async function splitLayersWithGptImage({ root, outDir, target, config, channels,
         });
     } catch (error) {
         warnings.push(`resolve: the gpt-image-3 layer split failed (${model}): ${error?.message ?? error}`);
-        return { layers: [], frame: null, base: null };
+        return { layers: [], frame: null, base: null, response: null };
     }
+
+    const layerResponse = await saveLayerResponse({
+        root,
+        layersDir,
+        route: 'gpt-image',
+        model: decomposition.model ?? model,
+        host: decomposition.host,
+        taskId: decomposition.taskId,
+        target,
+        prompt,
+        response: decomposition.raw,
+    });
 
     let base = null;
     let baseFrame = decomposition.base?.size?.width && decomposition.base?.size?.height
@@ -884,7 +966,7 @@ async function splitLayersWithGptImage({ root, outDir, target, config, channels,
             z: Number.isFinite(raw?.z) ? raw.z : layers.length + 1,
         });
     }
-    return { layers, frame: baseFrame, base };
+    return { layers, frame: baseFrame, base, response: layerResponse };
 }
 
 /**
@@ -947,17 +1029,29 @@ async function splitLayersWithNanoSvg({ root, outDir, target, config, channels, 
         });
     } catch (error) {
         warnings.push(`resolve: the Nano Banana 3 SVG layer split failed (${model}): ${error?.message ?? error}`);
-        return { layers: [], frame: null, base: null, svg: null };
+        return { layers: [], frame: null, base: null, svg: null, response: null };
     }
+
+    const layerResponse = await saveLayerResponse({
+        root,
+        layersDir,
+        route: 'nano-banana-svg',
+        model: decomposition.model ?? model,
+        host: decomposition.host,
+        taskId: decomposition.taskId,
+        target,
+        prompt,
+        response: decomposition.raw,
+    });
 
     const svgBytes = await downloadImageBytes(decomposition.svg);
     if (!svgBytes) {
         warnings.push('resolve: the SVG document of the Nano Banana 3 split was not downloaded');
-        return { layers: [], frame: null, base: null, svg: null };
+        return { layers: [], frame: null, base: null, svg: null, response: layerResponse };
     }
     if (!isSvgDocument(svgBytes)) {
         warnings.push('resolve: the Nano Banana 3 split answered with a document that is not an SVG');
-        return { layers: [], frame: null, base: null, svg: null };
+        return { layers: [], frame: null, base: null, svg: null, response: layerResponse };
     }
     const svgFile = path.join(layersDir, '00-layers.svg');
     await writeFile(svgFile, svgBytes);
@@ -1016,11 +1110,13 @@ async function splitLayersWithNanoSvg({ root, outDir, target, config, channels, 
         layers,
         frame: screenFrame,
         base: null,
+        response: layerResponse,
         svg: {
             format: 'svg',
             path: svgRel,
             preview: previewRel,
             model: decomposition.model ?? model,
+            response: layerResponse?.path ?? null,
             bytes: svgBytes.length,
             width: screenFrame.width,
             height: screenFrame.height,

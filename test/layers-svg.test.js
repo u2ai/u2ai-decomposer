@@ -268,6 +268,14 @@ test('resolve splits a screen into SVG layers with Nano Banana 3', async () => {
         assert.equal(saved.layerSvg.path, 'layers/00-layers.svg');
         assert.equal(saved.layerSvg.preview, 'layers/00-preview.png');
         assert.equal(saved.layerSvg.model, 'gemini-nano-banana-3');
+        assert.equal(saved.layerSvg.response, 'layers/response.json');
+        assert.equal(saved.layerResponse.path, 'layers/response.json');
+        assert.equal(saved.layerResponse.route, 'nano-banana-svg');
+        assert.equal(saved.layerResponse.taskId, 'task-svg-1');
+        const response = JSON.parse(await readFile(path.join(root, 'layers', 'response.json'), 'utf8'));
+        assert.equal(response.kind, 'u2ai-layer-decomposition-response');
+        assert.equal(response.route, 'nano-banana-svg');
+        assert.equal(response.response.data.status, 'completed');
         assert.equal(saved.layerSvg.layers.length, 2);
         assert.equal(saved.layers.length, 2);
         assert.equal(saved.layers[0].path, 'layers/01-background.svg');

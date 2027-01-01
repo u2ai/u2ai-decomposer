@@ -262,6 +262,15 @@ test('resolve splits a screen with Nano Banana 3 and packs the aligned layers in
         assert.deepEqual(saved.layers[0].box, { x: 0, y: 0, width, height });
         assert.equal(saved.layerBase.path, 'layers/00-base.png');
         assert.deepEqual(saved.layerFrame, { width, height });
+        assert.equal(saved.layerResponse.path, 'layers/response.json');
+        assert.equal(saved.layerResponse.route, 'nano-banana');
+        assert.equal(saved.layerResponse.model, 'gemini-nano-banana-3');
+        assert.equal(saved.layerResponse.taskId, 'task-nano-1');
+        const response = JSON.parse(await readFile(path.join(root, 'layers', 'response.json'), 'utf8'));
+        assert.equal(response.kind, 'u2ai-layer-decomposition-response');
+        assert.equal(response.route, 'nano-banana');
+        assert.equal(response.response.data.status, 'completed');
+        assert.equal(response.response.data.result.images[0].url.length, 3);
         assert.ok(saved.layerJxl, 'the layers are packed into JPEG XL');
         assert.ok(saved.layerJxl.packedMaxError <= 1);
         assert.ok(saved.layerJxl.packedSimilarity > 99.99);

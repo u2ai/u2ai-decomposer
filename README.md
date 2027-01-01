@@ -835,8 +835,8 @@ middle leaves the old file and not a broken one.
 
 ### Config
 
-- File: `~/.ai-decompose/config.json` — read as JSON5 through `lossless-json5` and written
-  back as strict pretty JSON
+- File: `~/.ai-decompose/config.json` — read as JSON5/JSON6 through `lossless-json5` and
+  `lossless-json6` and written back as strict pretty JSON
 - Env prefix: `AI_DECOMPOSE_`
 - Substitutions: `{{env:NAME}}`
 - Backends, imagesBackends and layerBackends pools

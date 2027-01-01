@@ -19,6 +19,9 @@
  *       that repairs a picture, and its key is its own (`APIMART_API_KEY` by default);
  *     - `nano-banana`: Gemini Nano Banana 3 splits the screen itself and answers with an opaque
  *       background first and transparent PNG layers aligned to the same canvas (no bounding boxes);
+ *     - `gpt-image`: the future gpt-image-3 family (`gpt-image-3`, `gpt-image-3.0`) may split the
+ *       screen itself through the same `layer_decomposition` mode: a base first, then full-canvas
+ *       or boxed transparent layers;
  *     - `nano-banana` in the SVG format (`stages.resolve.layerFormat: 'svg'`): Gemini Nano Banana 3
  *       creates an editable multi-layer SVG document (its native `task: "svg"` / Ext
  *       `svg_layering` mode). The document is saved whole and every top-level layer group is cut
@@ -60,6 +63,9 @@ import {
     NANO_BANANA_SVG_PROMPT, decomposeNanoBananaLayers, decomposeNanoBananaSvg,
     isNanoBananaLayer,
 } from '../openai/nanobanana.js';
+import {
+    GPT_IMAGE_LAYER_PROMPT, decomposeGptImageLayers, isGptImage3Layer,
+} from '../openai/gptimage.js';
 
 /** Directory of the layer files, next to the decomposition JSON. */
 export const LAYERS_DIR = 'layers';
@@ -224,7 +230,7 @@ export function resolveLayerModel({ config = null, imageModel = null } = {}) {
  * Nano Banana 3 one and a host of the route has a key — and falls back to the text role
  * otherwise. The choice can be forced with `stages.resolve.layerSource`.
  * @param {{ config?: object, imageModel?: string|null, channels?: Array<unknown>|null }} params
- * @returns {'seedream'|'nano-banana'|'director'}
+ * @returns {'seedream'|'nano-banana'|'gpt-image'|'director'}
  * @exports
  * @ai.hint pure
  */
@@ -232,8 +238,13 @@ export function resolveLayerSource({ config = null, imageModel = null, channels 
     const asked = String(config?.stages?.resolve?.layerSource ?? 'auto').trim().toLowerCase();
     if (asked === 'seedream' || asked === 'director') return asked;
     if (asked === 'nano-banana' || asked === 'nanobanana' || asked === 'nano') return 'nano-banana';
+    if (asked === 'gpt-image' || asked === 'gptimage' || asked === 'gpt-image-3' || asked === 'gpt-image-3.0') return 'gpt-image';
     const model = resolveLayerModel({ config, imageModel });
-    const route = isSeedream55(model) ? 'seedream' : (isNanoBananaLayer(model) ? 'nano-banana' : 'director');
+    const route = isSeedream55(model)
+        ? 'seedream'
+        : (isNanoBananaLayer(model)
+            ? 'nano-banana'
+            : (isGptImage3Layer(model) ? 'gpt-image' : 'director'));
     if (route === 'director') return 'director';
     // Without a host of the layer route the split cannot run: the text role answers instead.
     return Array.isArray(channels) && !channels.length ? 'director' : route;
@@ -466,7 +477,10 @@ async function splitLayers({ root, outDir, target, config, roles, model, effort,
     if (source === 'nano-banana') {
         return await splitLayersWithNanoBanana({ root, outDir, target, config, channels, model: layerModel, engine, warnings, notify });
     }
-    if (isSeedream55(layerModel) || isNanoBananaLayer(layerModel)) {
+    if (source === 'gpt-image') {
+        return await splitLayersWithGptImage({ root, outDir, target, config, channels, model: layerModel, engine, warnings, notify });
+    }
+    if (isSeedream55(layerModel) || isNanoBananaLayer(layerModel) || isGptImage3Layer(layerModel)) {
         // The route of the layers is up, but no host of it has a key: the text role answers.
         warnings.push('resolve: no image backend of the layer route has a key — the text role splits the screen instead');
     }
@@ -743,6 +757,130 @@ async function splitLayersWithNanoBanana({ root, outDir, target, config, channel
             path: toPosix(path.relative(root, output)),
             screen: target,
             box: { x: 0, y: 0, width: baseFrame.width, height: baseFrame.height },
+            z: Number.isFinite(raw?.z) ? raw.z : layers.length + 1,
+        });
+    }
+    return { layers, frame: baseFrame, base };
+}
+
+/**
+ * Split one screen into layers with the future gpt-image-3 family.
+ *
+ * The vendor mode is the same `layer_decomposition` shape as the other layer routes: the
+ * answer is a base picture first, then transparent PNG layers. A layer may be full-canvas
+ * aligned (no box) or carry a bounding box in the base frame; the harness handles both.
+ * The layers are written under the same `layers/` directory as the other routes and packed
+ * into JPEG XL by the resolve stage afterwards.
+ * @param {{ root: string, outDir: string, target: string, config: object, channels: object[],
+ *   model: string, engine: string, warnings: string[], notify?: Function }} params
+ * @returns {Promise<{ layers: object[], frame: object|null, base: object|null }>}
+ * @ai.hint io
+ */
+async function splitLayersWithGptImage({ root, outDir, target, config, channels, model, engine, warnings, notify = () => {} }) {
+    const abs = path.resolve(root, target);
+    const bytes = await readFile(abs).catch(() => null);
+    if (!bytes) {
+        warnings.push(`resolve: cannot read ${target}`);
+        return { layers: [], frame: null, base: null };
+    }
+    const screenFrame = await rasterInfo(abs, { cwd: root, engine }).catch(() => null);
+    if (!screenFrame?.width || !screenFrame?.height) {
+        warnings.push(`resolve: cannot read the frame of ${target}`);
+        return { layers: [], frame: null, base: null };
+    }
+    if (!channels.length) {
+        warnings.push('resolve: no image backend is configured for the gpt-image-3 layer split');
+        return { layers: [], frame: null, base: null };
+    }
+    const maxLayers = Number.isSafeInteger(config?.stages?.resolve?.maxLayers)
+        ? Math.max(0, config.stages.resolve.maxLayers)
+        : 32;
+    if (!maxLayers) {
+        warnings.push('resolve: the layer split is disabled by the layer limit');
+        return { layers: [], frame: null, base: null };
+    }
+
+    const layersDir = path.join(root, outDir, LAYERS_DIR);
+    await mkdir(layersDir, { recursive: true });
+
+    const asked = config?.stages?.resolve?.layerPrompt;
+    const prompt = typeof asked === 'string' && asked.trim() ? asked.trim() : GPT_IMAGE_LAYER_PROMPT;
+    let decomposition;
+    try {
+        decomposition = await decomposeGptImageLayers({
+            channels,
+            model,
+            source: { bytes, mime: sniffImage(bytes).mime },
+            prompt,
+            size: config?.stages?.resolve?.layerSize ?? 'auto',
+            coordinateFrame: { width: screenFrame.width, height: screenFrame.height },
+            onPoll: (data) => notify({ type: 'resolve.layers.poll', ...data }),
+            onWarn: (message) => warnings.push(`resolve: ${message}`),
+        });
+    } catch (error) {
+        warnings.push(`resolve: the gpt-image-3 layer split failed (${model}): ${error?.message ?? error}`);
+        return { layers: [], frame: null, base: null };
+    }
+
+    let base = null;
+    let baseFrame = decomposition.base?.size?.width && decomposition.base?.size?.height
+        ? { width: decomposition.base.size.width, height: decomposition.base.size.height }
+        : null;
+    if (decomposition.base?.url) {
+        const baseBytes = await downloadImageBytes(decomposition.base.url);
+        if (baseBytes) {
+            const baseFile = path.join(layersDir, '00-base.png');
+            await writeFile(baseFile, baseBytes);
+            const info = await rasterInfo(baseFile, { cwd: root, engine }).catch(() => null);
+            if (info?.width && info?.height) baseFrame = { width: info.width, height: info.height };
+            base = { path: toPosix(path.relative(root, baseFile)), frame: baseFrame };
+        } else {
+            warnings.push('resolve: the base picture of the gpt-image-3 decomposition was not downloaded');
+        }
+    }
+    if (!baseFrame) baseFrame = { width: screenFrame.width, height: screenFrame.height };
+
+    const layers = [];
+    for (const raw of decomposition.layers) {
+        if (layers.length >= maxLayers) {
+            warnings.push(`resolve: more than ${maxLayers} layer(s) are kept`);
+            break;
+        }
+        const name = layerSlug(raw?.name, layers.length);
+        const image = await downloadImageBytes(raw.url);
+        if (!image) {
+            warnings.push(`resolve: the layer "${name}" was not downloaded`);
+            continue;
+        }
+        const file = `${String(layers.length + 1).padStart(2, '0')}-${name}.png`;
+        const output = path.join(layersDir, file);
+        await writeFile(output, image);
+        // A boxed layer is brought to its box; a full-canvas layer to the base frame.
+        const box = raw?.box ? clampBox(raw.box, baseFrame) : null;
+        const targetFrame = box ?? baseFrame;
+        let fitted = null;
+        try {
+            fitted = await rasterFitToBox({
+                input: output,
+                output,
+                width: targetFrame.width,
+                height: targetFrame.height,
+                cwd: root,
+                engine,
+            });
+        } catch (error) {
+            warnings.push(`resolve: the layer "${name}" was not fitted to its ${box ? 'box' : 'base frame'} (${error?.message ?? error})`);
+        }
+        if (fitted && fitted.aspectDiff > 0.05) {
+            warnings.push(`resolve: the layer "${name}" was drawn in a different proportion than its ${box ? 'box' : 'base frame'} `
+                + `(${(fitted.aspectDiff * 100).toFixed(1)}%)`);
+        }
+        layers.push({
+            name,
+            description: String(raw?.description ?? '').trim(),
+            path: toPosix(path.relative(root, output)),
+            screen: target,
+            box: box ?? { x: 0, y: 0, width: baseFrame.width, height: baseFrame.height },
             z: Number.isFinite(raw?.z) ? raw.z : layers.length + 1,
         });
     }

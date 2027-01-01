@@ -644,6 +644,11 @@ refused, with a warning: the split is expensive and it changes the shape of the 
   with `layer_decomposition: true`. The first picture of the answer is the opaque background and
   the rest are transparent PNG layers aligned to the original canvas; there are no bounding boxes,
   so every layer is written at the full frame of the base (`box: { x: 0, y: 0, width, height }`).
+- `gpt-image` — the future `gpt-image-3` family (`openai/gpt-image-3`, `gpt-image-3.0`, …) is
+  wired to the same `layer_decomposition: true` mode in advance. The first picture is the base and
+  the rest are transparent layers: a full-canvas layer is placed at the base frame, a layer with a
+  `bounding_box` is brought to its box. The route is off by default and runs only when the model
+  is named or `stages.resolve.layerSource` is `gpt-image`.
 - `nano-banana` in the SVG format — `stages.resolve.layerFormat: 'svg'` (or `--layer-format svg`)
   asks Gemini Nano Banana 3 for its editable multi-layer SVG (`task: "svg"`; the Ext model
   `google/gemini-nano-banana-3-ext` uses `generation_type: "svg_layering"`). The whole document is
@@ -655,7 +660,7 @@ refused, with a warning: the split is expensive and it changes the shape of the 
 - `director` — the text role names the layers with a box and the harness cuts those boxes out of
   the pixels of the screen.
 
-`auto` (the default) picks `seedream` or `nano-banana` when the layer model is one of them and a
+`auto` (the default) picks `seedream`, `nano-banana` or `gpt-image` when the layer model is one of them and a
 host of the route has a key, and `director` otherwise. The layer model is `stages.resolve.layerModel`
 when set, then `--image-model`, then `seedream-5-5`. In the SVG format the route always asks the
 Nano Banana 3 family (the official model unless the layer model is a Nano Banana one), because only
@@ -902,9 +907,9 @@ The section of the resolve stage:
 |-------|---------|
 | `layers` | Emit `layers/` next to `decomposition.json` |
 | `maxLayers` | How many layers of one screen are kept |
-| `layerSource` | `auto` \| `seedream` \| `nano-banana` \| `director` |
+| `layerSource` | `auto` \| `seedream` \| `nano-banana` \| `gpt-image` \| `director` |
 | `layerFormat` | `png` (raster PNG layers, packed into JPEG XL) \| `svg` (Nano Banana 3 editable multi-layer SVG with per-group SVG files) |
-| `layerModel` | The model of the layer route: `seedream-5-5`, `google/gemini-nano-banana-3`, or `null` to use `--image-model` |
+| `layerModel` | The model of the layer route: `seedream-5-5`, `google/gemini-nano-banana-3`, a future `gpt-image-3` / `gpt-image-3.0`, or `null` to use `--image-model` |
 | `layerSize` | The tier of the layer route: `auto` \| `1K` \| `1.5K` \| `2K` (Nano Banana 3 takes `1K` \| `2K`) |
 | `textRecognition` | Ask the model for the OCR of the text layers (seedream-5.5 only) |
 | `layerPrompt` | The prompt of the decomposition (`null` uses the wording of the route; `""` sends no prompt) |

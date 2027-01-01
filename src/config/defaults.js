@@ -334,13 +334,13 @@ export const defaults = {
       layers: false,
       /** Max layers of one screen kept from the split. */
       maxLayers: 32,
-      /** Where the layers come from: auto | seedream | nano-banana | director. */
+      /** Where the layers come from: auto | seedream | nano-banana | gpt-image | director. */
       layerSource: 'auto',
       /** The format of the layers: png (raster layers) | svg (Nano Banana 3 multi-layer SVG). */
       layerFormat: 'png',
       /** The model of the layer route; null asks the image model (then seedream-5-5 by default). */
       layerModel: null,
-      /** The tier of the layer route: seedream takes auto|1K|1.5K|2K, Nano Banana 3 takes 1K|2K. */
+      /** The tier of the layer route: seedream takes auto|1K|1.5K|2K, Nano Banana 3 takes 1K|2K, gpt-image-3 takes auto|1K|1.5K|2K. */
       layerSize: 'auto',
       /** Ask the image model for the OCR of the text layers (seedream-5.5 only). */
       textRecognition: true,

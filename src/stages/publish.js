@@ -108,6 +108,8 @@ export async function publishDelivery(root, config = {}, state = {}) {
     if (typeof layerJxl === 'string' && layerJxl.trim()) await add('layerJxl', layerJxl.trim());
     const layerResponse = state?.decomposition?.layerResponse?.path;
     if (typeof layerResponse === 'string' && layerResponse.trim()) await add('layerResponse', layerResponse.trim());
+    const layerFill = state?.decomposition?.layerFill?.path;
+    if (typeof layerFill === 'string' && layerFill.trim()) await add('layerFill', layerFill.trim());
     const layerSvg = state?.decomposition?.layerSvg?.path;
     if (typeof layerSvg === 'string' && layerSvg.trim()) await add('layerSvg', layerSvg.trim());
 

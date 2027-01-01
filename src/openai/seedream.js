@@ -7,7 +7,7 @@
  * @usedBy stages/resolve, openai/client
  * @exports SEEDREAM_MODEL, SEEDREAM_LAYER_SIZES, SEEDREAM_RATIOS, SEEDREAM_GENERATION_MIN_PIXELS,
  *   SEEDREAM_GENERATION_MAX_PIXELS, SEEDREAM_INPUT_MAX_BYTES, SEEDREAM_INPUT_MAX_PIXELS,
- *   isSeedream55, seedreamLayerSize, seedreamGenerationSize, layerDecompositionBody, generationBody,
+ *   isSeedream55, seedreamApiModel, seedreamLayerSize, seedreamGenerationSize, layerDecompositionBody, generationBody,
  *   normalizeLayerBox, parseLayerDecomposition, taskImageSources, downloadImageBytes,
  *   decomposeLayers, generateImage, runTask
  * @ai.tags images, seedream, decomposition, layers
@@ -73,7 +73,28 @@ const DEFAULT_TASK_TIMEOUT_MS = 14 * 60_000;
  * @ai.hint pure
  */
 export function isSeedream55(model) {
-    return /seedream[-\s]?5[-\s]?5/i.test(String(model ?? '').trim());
+    return /seedream[\s._-]*5[\s._-]*5(?!\d)/i.test(String(model ?? '').trim());
+}
+
+/**
+ * The model id APIMart accepts for the seedream-5.5 route: the bare `seedream-5-5`.
+ *
+ * The canonical ids of the house and the gateways carry a provider prefix and use other
+ * spellings (`bytedance-seed/seedream-5-5`, `seedream-5.5`, `seedream 5.5`). APIMart
+ * answers `The model ... does not exist` for a prefixed name, so the layer and generation
+ * bodies always send the bare id. Other seedream families keep their own version, with the
+ * provider prefix stripped the same way.
+ * @param {string|null|undefined} model
+ * @returns {string}
+ * @exports
+ * @ai.hint pure
+ */
+export function seedreamApiModel(model) {
+    const name = String(model ?? '').trim();
+    if (!name) return SEEDREAM_MODEL;
+    if (isSeedream55(name)) return SEEDREAM_MODEL;
+    const bare = name.slice(name.lastIndexOf('/') + 1).trim();
+    return bare || SEEDREAM_MODEL;
 }
 
 /**
@@ -141,7 +162,7 @@ export function layerDecompositionBody({ model = SEEDREAM_MODEL, source, prompt 
         throw new ApiError('The layer decomposition needs exactly one input image.', { code: 'INVALID_REQUEST' });
     }
     const body = {
-        model,
+        model: seedreamApiModel(model),
         image_urls: [toDataUri(source.bytes, source.mime ?? 'image/png')],
         layer_decomposition: true,
         size: seedreamLayerSize(size),
@@ -178,7 +199,7 @@ export function generationBody({ model = SEEDREAM_MODEL, prompt, references = nu
     if (images.length > 10) {
         throw new ApiError('seedream-5.5 accepts at most 10 references.', { code: 'INVALID_REQUEST' });
     }
-    const body = { model, prompt: text, size: seedreamGenerationSize(size) };
+    const body = { model: seedreamApiModel(model), prompt: text, size: seedreamGenerationSize(size) };
     if (images.length) body.image_urls = images;
     const imageFormat = String(format ?? '').trim().toLowerCase() === 'jpeg' ? 'jpeg' : 'png';
     body.output_format = imageFormat;
@@ -573,13 +594,14 @@ export async function decomposeLayers({ channels, source, model = SEEDREAM_MODEL
         const decoded = await jxlDecodePng(source.bytes);
         inputSource = { bytes: decoded.png, mime: 'image/png' };
     }
-    const body = layerDecompositionBody({ model, source: inputSource, prompt, size, maxImages, textRecognition });
+    const apiModel = seedreamApiModel(model);
+    const body = layerDecompositionBody({ model: apiModel, source: inputSource, prompt, size, maxImages, textRecognition });
     const { raw, taskId, host } = await runTask({
-        channels, model, body, signal, timeoutMs, onPoll, onWarn, pollIntervalMs,
+        channels, model: apiModel, body, signal, timeoutMs, onPoll, onWarn, pollIntervalMs,
         what: 'The layer decomposition',
         noResult: 'The seedream-5.5 answer carries neither a task id nor a decomposition result.',
     });
-    return { ...parseLayerDecomposition(raw, { coordinateFrame }), raw, taskId, host };
+    return { ...parseLayerDecomposition(raw, { coordinateFrame }), raw, taskId, host, model: apiModel };
 }
 
 /**
@@ -611,9 +633,10 @@ export async function generateImage({ channels, model = SEEDREAM_MODEL, prompt, 
     const urls = Array.isArray(references) && references.length
         ? references
         : (sourceUri ? [sourceUri] : []);
-    const body = generationBody({ model, prompt, references: urls, size, background, format });
+    const apiModel = seedreamApiModel(model);
+    const body = generationBody({ model: apiModel, prompt, references: urls, size, background, format });
     const { raw, taskId } = await runTask({
-        channels, model, body, signal, timeoutMs, onPoll, onWarn, pollIntervalMs,
+        channels, model: apiModel, body, signal, timeoutMs, onPoll, onWarn, pollIntervalMs,
         what: 'The seedream-5.5 generation',
         noResult: 'The seedream-5.5 answer carries neither a task id nor a picture.',
     });

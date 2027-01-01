@@ -667,6 +667,14 @@ task id, target and prompt, and the untouched answer under `response`: the layer
 descriptions, OCR texts and text styles (including font families and sizes) stay there even
 when the harness uses only a part of them.
 
+The seedream route sends its bare APIMart id `seedream-5-5` even when the configured model is
+the canonical `bytedance-seed/seedream-5-5` (or `seedream-5.5`). After the split the harness
+checks the composite against the source: the uncovered pixels that differ from the source are
+taken back into the base, and the remaining mismatches over the layers go into one residual
+layer (`layerFill`, `layers/NN-residual.png`) packed on top in the JPEG XL. The screen stays
+without gaps even when seedream returns fewer layers than the scene has or `maxLayers` cuts
+the tail of the answer.
+
 `auto` (the default) picks `seedream`, `nano-banana` or `gpt-image` when the layer model is one of them and a
 host of the route has a key, and `director` otherwise. The layer model is `stages.resolve.layerModel`
 when set, then `--image-model`, then `seedream-5-5`. In the SVG format the route always asks the

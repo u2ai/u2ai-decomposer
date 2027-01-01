@@ -13,6 +13,7 @@ import sharp from 'sharp';
 
 import { buildChain, clampBox, followChain, layerSlug, resolveLayerSource, runResolve } from '../src/stages/resolve.js';
 import { defaults, validateConfig } from '../src/config.js';
+import { jxlDecode } from '@u2ai/shared/media-jxl';
 
 const dataUri = (bytes) => `data:image/png;base64,${bytes.toString('base64')}`;
 
@@ -355,7 +356,7 @@ test('the seedream split brings every layer to the size of its box', async () =>
                 },
             }],
         };
-        const state = stateFor(root, mockRoles(null), { advanced: true, client, imageModel: 'seedream-5-5' });
+        const state = stateFor(root, mockRoles(null), { advanced: true, client, imageModel: 'bytedance-seed/seedream-5-5' });
         const events = [];
         await runResolve(state, (event) => events.push(event));
 
@@ -397,6 +398,75 @@ test('the seedream split brings every layer to the size of its box', async () =>
         const baseFile = await sharp(path.join(root, 'layers', '00-base.png')).metadata();
         assert.deepEqual([baseFile.width, baseFile.height], [320, 240]);
         assert.equal(events.filter((event) => event.type === 'resolve.layers').length, 1);
+    } finally {
+        await rm(root, { recursive: true, force: true });
+    }
+});
+
+test('the base keeps the source pixels where the seedream split left no layer', async () => {
+    const root = await workDirWith();
+    try {
+        const width = 320;
+        const height = 240;
+        const darkBase = await sharp({
+            create: { width, height, channels: 4, background: { r: 20, g: 20, b: 20, alpha: 1 } },
+        }).png().toBuffer();
+        const patch = await sharp({
+            create: { width: 20, height: 20, channels: 4, background: { r: 120, g: 120, b: 120, alpha: 1 } },
+        }).png().toBuffer();
+        const answer = {
+            code: 200,
+            data: {
+                status: 'completed',
+                result: {
+                    images: [{
+                        url: [dataUri(darkBase), dataUri(patch)],
+                        sizes: [`${width}x${height}`, '20x20'],
+                        backgrounds: ['opaque', 'transparent'],
+                        layers: [
+                            { z_index: 0, background: 'opaque' },
+                            {
+                                z_index: 1,
+                                name: 'small patch',
+                                background: 'transparent',
+                                bounding_box: { absolute: [0, 0, 20, 20], normalized: [0, 0, 62, 83] },
+                            },
+                        ],
+                    }],
+                },
+            },
+        };
+        const client = {
+            channels: () => [{
+                label: 'fake-host',
+                call: async (path) => (path === 'images/generations'
+                    ? { code: 200, data: [{ status: 'submitted', task_id: 'task-gap' }] }
+                    : answer),
+            }],
+        };
+        const state = stateFor(root, mockRoles(null), { advanced: true, client, imageModel: 'seedream-5-5' });
+        await runResolve(state, () => {});
+        const saved = JSON.parse(await readFile(path.join(root, 'decomposition.json'), 'utf8'));
+        assert.ok(saved.layerBase.repairedPixels > 0, 'the uncovered source pixels are patched into the base');
+        assert.match(state.warnings.join('\n'), /left no layer/);
+        const source = await sharp(await readFile(path.join(root, 'decomposition', 'screens', '01-home.png')))
+            .ensureAlpha().raw().toBuffer();
+        const base = await sharp(path.join(root, 'layers', '00-base.png')).ensureAlpha().raw().toBuffer();
+        const at = (100 * width + 100) * 4;
+        assert.deepEqual([...base.subarray(at, at + 4)], [...source.subarray(at, at + 4)],
+            'an uncovered pixel of the base is the source pixel');
+        const covered = (2 * width + 2) * 4;
+        assert.equal(base[covered], 20, 'a pixel covered by a layer keeps the base of the model');
+        const layer = await sharp(path.join(root, 'layers', '01-small-patch.png')).ensureAlpha().raw().toBuffer();
+        assert.equal(layer[(2 * 20 + 2) * 4], 120, 'the layer stays untouched');
+        assert.ok(saved.layerFill, 'the covered mismatch goes into the residual layer');
+        assert.equal(saved.layerFill.path, 'layers/02-residual.png');
+        assert.ok(saved.layerFill.pixels >= 400);
+        assert.equal(saved.layerJxl.layers, 2, 'the residual is packed into the JPEG XL');
+        assert.ok(saved.layerJxl.sourceSimilarity > 99.9, 'the packed composite matches the source');
+        const packed = await jxlDecode(await readFile(path.join(root, saved.layerJxl.path)));
+        assert.deepEqual([...packed.data.subarray(covered, covered + 3)], [...source.subarray(covered, covered + 3)],
+            'the gap over a layer is filled in the packed composite');
     } finally {
         await rm(root, { recursive: true, force: true });
     }

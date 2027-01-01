@@ -10,8 +10,8 @@ import sharp from 'sharp';
 
 import {
     SEEDREAM_MODEL, decomposeLayers, generateImage, generationBody, isSeedream55,
-    layerDecompositionBody, normalizeLayerBox, parseLayerDecomposition, seedreamGenerationSize,
-    seedreamLayerSize, taskImageSources,
+    layerDecompositionBody, normalizeLayerBox, parseLayerDecomposition, seedreamApiModel,
+    seedreamGenerationSize, seedreamLayerSize, taskImageSources,
 } from '../src/openai/seedream.js';
 
 const PNG = await sharp({
@@ -60,6 +60,30 @@ test('the decomposition needs exactly one input image', () => {
     assert.throws(() => layerDecompositionBody({ source: { bytes: Buffer.alloc(0) } }), /exactly one input image/);
 });
 
+test('the provider prefix and the dotted spelling of seedream are sent as the bare APIMart id', () => {
+    assert.equal(seedreamApiModel('bytedance-seed/seedream-5-5'), 'seedream-5-5');
+    assert.equal(seedreamApiModel('bytedance/seedream-5.5'), 'seedream-5-5');
+    assert.equal(seedreamApiModel('seedream 5.5'), 'seedream-5-5');
+    assert.equal(seedreamApiModel('seedream_5_5'), 'seedream-5-5');
+    assert.equal(seedreamApiModel(''), SEEDREAM_MODEL);
+    assert.equal(isSeedream55('bytedance-seed/seedream-5-5'), true);
+    assert.equal(isSeedream55('seedream-5.5'), true);
+    assert.equal(isSeedream55('seedream-5-50'), false);
+    assert.equal(layerDecompositionBody({ model: 'bytedance-seed/seedream-5-5', source: { bytes: PNG } }).model, 'seedream-5-5');
+    assert.equal(generationBody({ model: 'bytedance-seed/seedream-5-5', prompt: 'a cat' }).model, 'seedream-5-5');
+    const calls = [];
+    const answer = { data: { status: 'completed', result: { images: [] } } };
+    return decomposeLayers({
+        channels: [fakeChannel(answer, calls)],
+        model: 'bytedance-seed/seedream-5-5',
+        source: { bytes: PNG },
+        pollIntervalMs: 0,
+    }).then((result) => {
+        assert.equal(calls[0].body.model, 'seedream-5-5');
+        assert.equal(result.model, 'seedream-5-5');
+    });
+});
+
 test('the decomposition only asks for the tiers the vendor accepts', () => {
     assert.equal(seedreamLayerSize('2K'), '2K');
     assert.equal(seedreamLayerSize('1.5k'), '1.5K');
@@ -95,7 +119,8 @@ test('the generation frame accepts the tiers, the ratios and the exact frames in
 test('the model id of the family is recognized in every spelling', () => {
     assert.equal(isSeedream55('seedream-5-5'), true);
     assert.equal(isSeedream55('bytedance-seed/seedream-5-5'), true);
-    assert.equal(isSeedream55('seedream 5.5'), false);
+    assert.equal(isSeedream55('seedream 5.5'), true);
+    assert.equal(isSeedream55('seedream-5.50'), false);
     assert.equal(isSeedream55('gpt-image-2.6'), false);
 });
 

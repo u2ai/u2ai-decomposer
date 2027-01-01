@@ -144,7 +144,11 @@ Config:
   for its editable multi-layer SVG (task: svg; Ext uses svg_layering).
   The raw JSON answer of the layer request is saved as layers/response.json
   (referenced as layerResponse in decomposition.json), with the OCR texts and
-  styles the vendor returned.
+  styles the vendor returned. The seedream route always sends the bare id
+  seedream-5-5 to APIMart (a bytedance-seed/ prefix is stripped). Where the
+  split leaves a gap or the layer cap cuts layers, the uncovered pixels return
+  to the base and the rest becomes the residual layer layerFill, so the JXL
+  composite still matches the source.
   plan.enabled turns the reception off: the run then does the usual work.
   plan.maxTurns is the budget of the reception.
   limits.maxPossibleTurns is the ceiling of the turns of one role call: the budget

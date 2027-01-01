@@ -47,7 +47,7 @@ import { LAYERS_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
 import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
-import { rasterCrop, rasterFitToBox, rasterInfo, rasterizeSvg } from '../image/raster.js';
+import { rasterCrop, rasterFitToBox, rasterInfo, rasterizeSvg, decodeRgba, encodeRgba, rasterScale } from '../image/raster.js';
 import { packLayersToJxl } from '../image/layers-jxl.js';
 import { isSvgDocument, splitSvgLayers } from '../image/layers-svg.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
@@ -218,6 +218,161 @@ async function saveLayerResponse({
         taskId: document.taskId,
         bytes: Buffer.byteLength(text),
     };
+}
+
+/**
+ * Repair the gaps a layer split leaves in the composite, without changing its layers.
+ *
+ * The model sometimes returns a layer with only the text of a block and drops the shape
+ * behind it, or the layer cap drops the last layers. The base picture is the canvas under
+ * every layer, so the pixels that no kept layer covers and that differ from the source are
+ * taken from the source. The pixels that are covered by at least one layer but still differ
+ * from the source (the missing shape on top of a sidebar, the model's redraw drift) go into
+ * one residual layer over the top, so the composite matches the screen again while the
+ * semantic layers stay untouched. The residual is a separate `layerFill` entry and is
+ * packed into the JPEG XL together with the layers.
+ * @param {{ root: string, layersDir: string, target: string, base: object|null,
+ *   baseFrame: { width: number, height: number }, layers: object[], engine: string,
+ *   warnings: string[], threshold?: number }} options
+ * @returns {Promise<{ base: object|null, fill: object|null }>}
+ * @ai.hint io
+ */
+async function repairSplitGaps({
+    root, layersDir, target, base, baseFrame, layers = [], engine = 'auto', warnings = [], threshold = 12,
+}) {
+    if (!base?.path || !baseFrame?.width || !baseFrame?.height) return { base, fill: null };
+    const width = Number(baseFrame.width);
+    const height = Number(baseFrame.height);
+    const baseFile = path.resolve(root, base.path);
+    const baseBytes = await readFile(baseFile).catch(() => null);
+    const targetBytes = await readFile(path.resolve(root, target)).catch(() => null);
+    if (!baseBytes || !targetBytes) return { base, fill: null };
+    const baseFrameImage = await decodeRgba(baseBytes, engine).catch(() => null);
+    if (!baseFrameImage || baseFrameImage.width !== width || baseFrameImage.height !== height) {
+        return { base, fill: null };
+    }
+    let source = await decodeRgba(targetBytes, engine).catch(() => null);
+    if (!source?.width || !source?.height) return { base, fill: null };
+    if (source.width !== width || source.height !== height) {
+        source = await rasterScale(source, width, height, engine).catch(() => null);
+    }
+    if (!source || source.width !== width || source.height !== height) return { base, fill: null };
+
+    const ordered = layers
+        .map((layer, index) => ({ layer, index }))
+        .sort((a, b) => {
+            const az = Number.isFinite(a.layer?.z) ? a.layer.z : null;
+            const bz = Number.isFinite(b.layer?.z) ? b.layer.z : null;
+            if (az === null && bz === null) return a.index - b.index;
+            if (az === null) return 1;
+            if (bz === null) return -1;
+            return (az - bz) || (a.index - b.index);
+        })
+        .map((item) => item.layer);
+
+    const covered = new Uint8Array(width * height);
+    const composite = Buffer.from(baseFrameImage.data);
+    for (const layer of ordered) {
+        const box = layer?.box;
+        if (!box || !layer?.path) continue;
+        const bytes = await readFile(path.resolve(root, layer.path)).catch(() => null);
+        if (!bytes) continue;
+        let frame = await decodeRgba(bytes, engine).catch(() => null);
+        if (!frame?.width || !frame?.height) continue;
+        const boxWidth = Math.max(1, Math.ceil(box.width));
+        const boxHeight = Math.max(1, Math.ceil(box.height));
+        if (frame.width !== boxWidth || frame.height !== boxHeight) {
+            frame = await rasterScale(frame, boxWidth, boxHeight, engine).catch(() => null);
+            if (!frame) continue;
+        }
+        const x0 = Math.max(0, Math.floor(box.x));
+        const y0 = Math.max(0, Math.floor(box.y));
+        const x1 = Math.min(width, x0 + boxWidth);
+        const y1 = Math.min(height, y0 + boxHeight);
+        for (let y = y0; y < y1; y++) {
+            const sy = y - Math.floor(box.y);
+            for (let x = x0; x < x1; x++) {
+                const sx = x - Math.floor(box.x);
+                const si = (sy * frame.width + sx) * 4;
+                const alpha = frame.data[si + 3];
+                if (!alpha) continue;
+                const out = y * width + x;
+                covered[out] = 1;
+                const di = out * 4;
+                if (alpha === 255) {
+                    composite[di] = frame.data[si];
+                    composite[di + 1] = frame.data[si + 1];
+                    composite[di + 2] = frame.data[si + 2];
+                } else {
+                    const inv = 255 - alpha;
+                    composite[di] = Math.round((frame.data[si] * alpha + composite[di] * inv) / 255);
+                    composite[di + 1] = Math.round((frame.data[si + 1] * alpha + composite[di + 1] * inv) / 255);
+                    composite[di + 2] = Math.round((frame.data[si + 2] * alpha + composite[di + 2] * inv) / 255);
+                }
+                composite[di + 3] = 255;
+            }
+        }
+    }
+
+    // 1. The uncovered pixels that differ from the source go into the base canvas.
+    let baseRepaired = 0;
+    for (let index = 0; index < width * height; index++) {
+        if (covered[index]) continue;
+        const at = index * 4;
+        const diff = Math.max(
+            Math.abs(baseFrameImage.data[at] - source.data[at]),
+            Math.abs(baseFrameImage.data[at + 1] - source.data[at + 1]),
+            Math.abs(baseFrameImage.data[at + 2] - source.data[at + 2]),
+        );
+        if (diff <= 24) continue;
+        baseFrameImage.data[at] = source.data[at];
+        baseFrameImage.data[at + 1] = source.data[at + 1];
+        baseFrameImage.data[at + 2] = source.data[at + 2];
+        baseFrameImage.data[at + 3] = source.data[at + 3];
+        baseRepaired += 1;
+    }
+    let nextBase = base;
+    if (baseRepaired > 0) {
+        const png = await encodeRgba(baseFrameImage, engine);
+        await writeFile(baseFile, png);
+        nextBase = { ...base, repairedPixels: baseRepaired };
+        warnings.push(`resolve: ${baseRepaired} pixel(s) of the base were taken from ${target} where the layer split left no layer`);
+    }
+
+    // 2. The remaining mismatches over the layers become the residual layer on top.
+    const residual = Buffer.alloc(width * height * 4);
+    let fillPixels = 0;
+    for (let index = 0; index < width * height; index++) {
+        const at = index * 4;
+        const diff = Math.max(
+            Math.abs(composite[at] - source.data[at]),
+            Math.abs(composite[at + 1] - source.data[at + 1]),
+            Math.abs(composite[at + 2] - source.data[at + 2]),
+        );
+        if (diff <= threshold) continue;
+        residual[at] = source.data[at];
+        residual[at + 1] = source.data[at + 1];
+        residual[at + 2] = source.data[at + 2];
+        residual[at + 3] = source.data[at + 3];
+        fillPixels += 1;
+    }
+    if (!fillPixels) return { base: nextBase, fill: null };
+    const fillName = 'residual';
+    const fillFile = path.join(layersDir, `${String(layers.length + 1).padStart(2, '0')}-${fillName}.png`);
+    const png = await encodeRgba({ width, height, channels: 4, data: residual }, engine);
+    await writeFile(fillFile, png);
+    const maxZ = ordered.reduce((top, layer) => Math.max(top, Number.isFinite(layer?.z) ? layer.z : 0), 0);
+    const fill = {
+        name: fillName,
+        description: 'Source pixels where the layers left a gap or differ from the source',
+        path: toPosix(path.relative(root, fillFile)),
+        screen: target,
+        box: { x: 0, y: 0, width, height },
+        z: maxZ + 1,
+        pixels: fillPixels,
+    };
+    warnings.push(`resolve: the residual layer keeps ${fillPixels} pixel(s) of ${target} where the layers differ from the source`);
+    return { base: nextBase, fill };
 }
 
 /**
@@ -440,6 +595,7 @@ export async function runResolve(state, notify = () => {}) {
                 resolved.layerResponse = split.response;
                 notify({ type: 'resolve.layers.response', ...split.response });
             }
+            if (split.fill) resolved.layerFill = split.fill;
             if (split.layers.length || split.svg) {
                 resolved.layersTarget = target.rel;
                 resolved.layerFrame = split.frame;
@@ -461,6 +617,7 @@ export async function runResolve(state, notify = () => {}) {
                             frame: split.frame,
                             base: split.base ?? null,
                             layers: split.layers,
+                            fill: split.fill ?? null,
                             engine,
                         });
                         resolved.layerJxl = packed;
@@ -617,7 +774,7 @@ async function splitLayersWithSeedream({ root, outDir, target, config, channels,
         root,
         layersDir,
         route: 'seedream',
-        model,
+        model: decomposition.model ?? model,
         host: decomposition.host,
         taskId: decomposition.taskId,
         target,
@@ -695,7 +852,17 @@ async function splitLayersWithSeedream({ root, outDir, target, config, channels,
         });
     }
 
-    return { layers, frame: baseFrame, base, response: layerResponse };
+    let fill = null;
+    try {
+        const repaired = await repairSplitGaps({
+            root, layersDir, target, base, baseFrame, layers, engine, warnings,
+        });
+        base = repaired.base;
+        fill = repaired.fill;
+    } catch (error) {
+        warnings.push(`resolve: the layer gaps were not repaired (${error?.message ?? error})`);
+    }
+    return { layers, frame: baseFrame, base, response: layerResponse, fill };
 }
 
 /**

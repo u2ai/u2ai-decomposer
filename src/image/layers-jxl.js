@@ -69,7 +69,7 @@ function orderedLayers(layers) {
  * @param {{ root: string, outDir?: string, target: string,
  *   frame?: { width: number, height: number }|null,
  *   base?: { path?: string|null }|null,
- *   layers?: object[], engine?: string, metadata?: object|null,
+ *   layers?: object[], fill?: object|null, engine?: string, metadata?: object|null,
  *   outFile?: string|null, verify?: boolean }} request
  * @returns {Promise<{ path: string, bytes: number, width: number, height: number,
  *   layers: number, fidelity: string, packedSimilarity: number|null, packedMaxError: number|null,
@@ -84,6 +84,7 @@ export async function packLayersToJxl({
     frame = null,
     base = null,
     layers = [],
+    fill = null,
     engine = 'auto',
     metadata = null,
     outFile = null,
@@ -131,6 +132,36 @@ export async function packLayersToJxl({
             blend,
             ...(layer.text ? { text: layer.text } : {}),
         });
+    }
+    if (fill?.path) {
+        const fillPath = path.resolve(root, fill.path);
+        const fillBytes = await readFile(fillPath).catch(() => null);
+        if (fillBytes) {
+            let fillFrame = await decodeRgba(fillBytes, engine);
+            const fillBox = fill.box ?? { x: 0, y: 0, width, height };
+            if (fillFrame.width !== width || fillFrame.height !== height) {
+                fillFrame = await rasterScale(fillFrame, width, height, engine);
+            }
+            const blend = layerBlendOf(fillFrame);
+            const name = String(fill.name ?? 'residual');
+            specs.push({
+                width: fillFrame.width,
+                height: fillFrame.height,
+                data: fillFrame.data,
+                x: 0,
+                y: 0,
+                blend,
+                name,
+            });
+            manifest.push({
+                name,
+                description: String(fill.description ?? ''),
+                path: toPosix(fill.path),
+                box: fillBox,
+                z: Number.isFinite(fill.z) ? fill.z : manifest.length,
+                blend,
+            });
+        }
     }
     if (!specs.length) throw new Error('there are no layers to pack');
 

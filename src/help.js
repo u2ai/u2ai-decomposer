@@ -37,6 +37,8 @@ Options:
   --image-model <name>    Image editing model override.
   --effort <level>        Reasoning effort: low | medium | high | xhigh.
   --advanced              Enable advanced mode (layer split: seedream-5.5, Gemini Nano Banana 3 or the director role).
+  --layer-format <fmt>    Layer format: png (raster PNG layers, default) | svg (Gemini Nano Banana 3
+                          editable multi-layer SVG with one SVG file per layer group). Implies layers.
   --dry-run               Show what would be done without executing.
   --stop-after <stage>    Stop after this stage (inclusive).
   --batch                 Submit the requests of the parallel rounds as one batch
@@ -138,7 +140,8 @@ Config:
   serve seedream-5.5 and Gemini Nano Banana 3 (APIMart by default, key in
   APIMART_API_KEY), and stages.resolve.layerModel names the model (null uses
   --image-model, then seedream-5-5). Without a key the text role splits the
-  screen instead.
+  screen instead. stages.resolve.layerFormat = svg asks Gemini Nano Banana 3
+  for its editable multi-layer SVG (task: svg; Ext uses svg_layering).
   plan.enabled turns the reception off: the run then does the usual work.
   plan.maxTurns is the budget of the reception.
   limits.maxPossibleTurns is the ceiling of the turns of one role call: the budget

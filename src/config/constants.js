@@ -38,6 +38,8 @@ export const ENUMS = Object.freeze({
   layerSources: Object.freeze(['auto', 'seedream', 'nano-banana', 'director']),
   /** The tiers the seedream decomposition accepts; ratios and pixel frames are refused. */
   seedreamLayerSizes: Object.freeze(['auto', '1K', '1.5K', '2K']),
+  /** The format of the layers: raster PNG layers or an editable multi-layer SVG. */
+  layerFormats: Object.freeze(['png', 'svg']),
   rasterEngines: Object.freeze(['auto', 'sharp', 'canvas', 'magick']),
 });
 

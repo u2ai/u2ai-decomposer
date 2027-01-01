@@ -644,15 +644,26 @@ refused, with a warning: the split is expensive and it changes the shape of the 
   with `layer_decomposition: true`. The first picture of the answer is the opaque background and
   the rest are transparent PNG layers aligned to the original canvas; there are no bounding boxes,
   so every layer is written at the full frame of the base (`box: { x: 0, y: 0, width, height }`).
+- `nano-banana` in the SVG format — `stages.resolve.layerFormat: 'svg'` (or `--layer-format svg`)
+  asks Gemini Nano Banana 3 for its editable multi-layer SVG (`task: "svg"`; the Ext model
+  `google/gemini-nano-banana-3-ext` uses `generation_type: "svg_layering"`). The whole document is
+  saved as `layers/00-layers.svg`, its PNG preview as `layers/00-preview.png`, and every top-level
+  layer group is also cut into its own full-canvas SVG file (`layers/NN-<name>.svg`) with the shared
+  defs repeated. `decomposition.json` records `layerFormat: "svg"` and `layerSvg`; the raster layer
+  list holds the per-layer SVG files. The SVG document itself may carry inline raster layers for
+  details that cannot be vectorized.
 - `director` — the text role names the layers with a box and the harness cuts those boxes out of
   the pixels of the screen.
 
 `auto` (the default) picks `seedream` or `nano-banana` when the layer model is one of them and a
 host of the route has a key, and `director` otherwise. The layer model is `stages.resolve.layerModel`
-when set, then `--image-model`, then `seedream-5-5`. The layers of a screen are also packed into
+when set, then `--image-model`, then `seedream-5-5`. In the SVG format the route always asks the
+Nano Banana 3 family (the official model unless the layer model is a Nano Banana one), because only
+Nano Banana 3 has the native SVG layer mode. The raster layers of a screen are also packed into
 one lossless JPEG XL file (`layers.jxl` next to the screen, referenced as `layerJxl` in
 `decomposition.json`): the base is a full-canvas `replace` frame, transparent layers are `blend`
-frames and opaque crops are `replace` frames, with the layer metadata stored in XMP JSON.
+frames and opaque crops are `replace` frames, with the layer metadata stored in XMP JSON. The SVG
+layers stay SVG and are not packed into JXL.
 
 #### The layer route: APIMart
 
@@ -683,7 +694,14 @@ with the opaque background first and full-canvas transparent PNGs in bottom-to-t
 
 ```
 ai-decompose -i screen.png --advanced --image-model google/gemini-nano-banana-3
+ai-decompose -i screen.png --advanced --layer-format svg --image-model google/gemini-nano-banana-3
+ai-decompose -i screen.png --advanced --layer-format svg --image-model google/gemini-nano-banana-3-ext
 ```
+
+The SVG format sends `task: "svg"` (Ext: `generation_type: "svg_layering"`) with the source as
+`image_urls[0]`, the frame as `size` (Ext: `aspect_ratio`) and `resolution` only `1K` or `2K`; the
+answer is an asynchronous task whose `data.result.images[]` carries the SVG (`svg_url` and the
+first `url`, with a PNG preview next to it) and its preview.
 
 Without the key the run does not fail: the text role splits the screen instead, and the run says
 so (`no image backend of the layer route has a key — the text role splits the screen instead`).
@@ -885,6 +903,7 @@ The section of the resolve stage:
 | `layers` | Emit `layers/` next to `decomposition.json` |
 | `maxLayers` | How many layers of one screen are kept |
 | `layerSource` | `auto` \| `seedream` \| `nano-banana` \| `director` |
+| `layerFormat` | `png` (raster PNG layers, packed into JPEG XL) \| `svg` (Nano Banana 3 editable multi-layer SVG with per-group SVG files) |
 | `layerModel` | The model of the layer route: `seedream-5-5`, `google/gemini-nano-banana-3`, or `null` to use `--image-model` |
 | `layerSize` | The tier of the layer route: `auto` \| `1K` \| `1.5K` \| `2K` (Nano Banana 3 takes `1K` \| `2K`) |
 | `textRecognition` | Ask the model for the OCR of the text layers (seedream-5.5 only) |

@@ -146,6 +146,9 @@ function validateStage(id, section, fail) {
     if ('layerSize' in section && !ENUMS.seedreamLayerSizes.includes(section.layerSize)) {
       fail(`${where}.layerSize: ${ENUMS.seedreamLayerSizes.join(' | ')}`);
     }
+    if ('layerFormat' in section && !ENUMS.layerFormats.includes(section.layerFormat)) {
+      fail(`${where}.layerFormat: ${ENUMS.layerFormats.join(' | ')}`);
+    }
     if ('layerModel' in section && section.layerModel != null && typeof section.layerModel !== 'string') {
       fail(`${where}.layerModel: строка или null`);
     }

@@ -201,6 +201,7 @@ export async function runPipeline({
     const layersAllowed = Boolean(
         advanced
         || config?.stages?.resolve?.layers === true
+        || config?.stages?.resolve?.layerFormat === 'svg'
         || mentionsLayers(state.prompt),
     );
     const applied = applyPlan(config, plan, { layersAllowed });

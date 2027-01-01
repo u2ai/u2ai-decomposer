@@ -336,6 +336,8 @@ export const defaults = {
       maxLayers: 32,
       /** Where the layers come from: auto | seedream | nano-banana | director. */
       layerSource: 'auto',
+      /** The format of the layers: png (raster layers) | svg (Nano Banana 3 multi-layer SVG). */
+      layerFormat: 'png',
       /** The model of the layer route; null asks the image model (then seedream-5-5 by default). */
       layerModel: null,
       /** The tier of the layer route: seedream takes auto|1K|1.5K|2K, Nano Banana 3 takes 1K|2K. */

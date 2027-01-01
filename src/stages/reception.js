@@ -124,7 +124,9 @@ export async function runReception(state, notify = () => {}) {
             ? `The picture model of the run: ${editor}. The ai-mode of the rectify stage is possible.`
             : 'There is no picture model in this run: the ai-mode of the rectify stage is not possible, '
                 + 'the geometry mode is the one that may be chosen.',
-        state.advanced || state.config?.stages?.resolve?.layers === true || mentionsLayers(prompt)
+        state.advanced || state.config?.stages?.resolve?.layers === true
+            || state.config?.stages?.resolve?.layerFormat === 'svg'
+            || mentionsLayers(prompt)
             ? 'The layer split is requested for this run: set the layers parameter of resolve to true.'
             : null,
     ].filter((line) => line !== null).join('\n');

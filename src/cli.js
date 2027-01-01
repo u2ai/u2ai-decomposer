@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { loadConfig } from './config.js';
+import { ENUMS, loadConfig } from './config.js';
 import { createClient, resolveBackends } from '@u2ai/shared/openai-client';
 import { createJournal } from '@u2ai/shared/openai-journal';
 import { BATCH_SUBMITTED } from './openai/batch.js';
@@ -64,6 +64,7 @@ export function parseArgv(argv) {
             version:  { type: 'boolean', default: false },
             'dry-run': { type: 'boolean', default: false },
             'advanced': { type: 'boolean', default: false },
+            'layer-format': { type: 'string' },
             'stop-after': { type: 'string' },
             'batch': { type: 'boolean', default: false },
             'batch-fetch': { type: 'boolean', default: false },
@@ -106,6 +107,7 @@ export function parseArgv(argv) {
         version: parsed.values.version ?? false,
         dryRun: parsed.values['dry-run'] ?? false,
         advanced: parsed.values['advanced'] ?? false,
+        layerFormat: parsed.values['layer-format'] ?? null,
         stopAfter: parsed.values['stop-after'] ?? null,
         batch: parsed.values.batch === true,
         batchFetch: parsed.values['batch-fetch'] === true,
@@ -178,6 +180,16 @@ export async function main(argv = process.argv.slice(2), { renderer: given = nul
         console.error('No API key: set AI_DECOMPOSE_API_KEY, put "apiKey" into ~/.ai-decompose/config.json, '
             + 'or give a backend the name of an environment variable that holds the key.');
         return 1;
+    }
+    if (opts.layerFormat) {
+        const format = String(opts.layerFormat).trim().toLowerCase();
+        if (!ENUMS.layerFormats.includes(format)) {
+            console.error(`Unknown --layer-format "${opts.layerFormat}": use ${ENUMS.layerFormats.join(' | ')}.`);
+            return 1;
+        }
+        config.stages = config.stages ?? {};
+        config.stages.resolve = { ...(config.stages.resolve ?? {}), layerFormat: format };
+        if (format === 'svg') config.stages.resolve.layers = true;
     }
     const isTTY = detectMode() === 'tty';
     const mode = opts.flags.json ? 'json' : (opts.flags.quiet ? 'quiet' : 'plain');

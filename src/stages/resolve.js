@@ -10,7 +10,7 @@
  *   first file but the last one in the chain — and the file it points at has to exist, because a
  *   decomposition that names a picture nobody can open is not a decomposition.
  *
- *   The layer split is the advanced part, and it has three sources:
+ *   The layer split is the advanced part, and it has four routes:
  *     - `seedream`: the model of the layer route (seedream-5.5) splits the screen itself and answers
  *       with a base picture and transparent PNG layers, each with a bounding box in the coordinates
  *       of the base. The file of a layer is scaled on its own by the model, so it is brought to
@@ -19,6 +19,10 @@
  *       that repairs a picture, and its key is its own (`APIMART_API_KEY` by default);
  *     - `nano-banana`: Gemini Nano Banana 3 splits the screen itself and answers with an opaque
  *       background first and transparent PNG layers aligned to the same canvas (no bounding boxes);
+ *     - `nano-banana` in the SVG format (`stages.resolve.layerFormat: 'svg'`): Gemini Nano Banana 3
+ *       creates an editable multi-layer SVG document (its native `task: "svg"` / Ext
+ *       `svg_layering` mode). The document is saved whole and every top-level layer group is cut
+ *       into an SVG file of its own;
  *     - `director`: the text role names the layers with a box and the harness cuts those boxes out
  *       of the pixels of the screen.
  *
@@ -40,8 +44,9 @@ import { LAYERS_SCHEMA } from '../agent/schemas.js';
 import { ROLE_INSTRUCTIONS } from '../roles/index.js';
 import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
-import { rasterCrop, rasterFitToBox, rasterInfo } from '../image/raster.js';
+import { rasterCrop, rasterFitToBox, rasterInfo, rasterizeSvg } from '../image/raster.js';
 import { packLayersToJxl } from '../image/layers-jxl.js';
+import { isSvgDocument, splitSvgLayers } from '../image/layers-svg.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
 import { sniffImage } from '../openai/images.js';
 import { imagePart } from '@u2ai/shared/openai-responses';
@@ -51,7 +56,8 @@ import {
     downloadImageBytes, isSeedream55, parseLayerDecomposition,
 } from '../openai/seedream.js';
 import {
-    NANO_BANANA_INPUT_MAX_BYTES, NANO_BANANA_LAYER_PROMPT, decomposeNanoBananaLayers,
+    NANO_BANANA_INPUT_MAX_BYTES, NANO_BANANA_LAYER_PROMPT, NANO_BANANA_MODEL,
+    NANO_BANANA_SVG_PROMPT, decomposeNanoBananaLayers, decomposeNanoBananaSvg,
     isNanoBananaLayer,
 } from '../openai/nanobanana.js';
 
@@ -201,9 +207,14 @@ const NANO_LAYER_PROMPT = NANO_BANANA_LAYER_PROMPT;
  */
 export function resolveLayerModel({ config = null, imageModel = null } = {}) {
     const asked = config?.stages?.resolve?.layerModel;
-    if (typeof asked === 'string' && asked.trim()) return asked.trim();
-    if (typeof imageModel === 'string' && imageModel.trim()) return imageModel.trim();
-    return SEEDREAM_MODEL;
+    const format = String(config?.stages?.resolve?.layerFormat ?? 'png').trim().toLowerCase();
+    let model = SEEDREAM_MODEL;
+    if (typeof asked === 'string' && asked.trim()) model = asked.trim();
+    else if (typeof imageModel === 'string' && imageModel.trim()) model = imageModel.trim();
+    // The editable multi-layer SVG is a native mode of Nano Banana 3 only: the SVG format
+    // always asks the Nano Banana family, keeping an Ext model when one was named.
+    if (format === 'svg' && !isNanoBananaLayer(model)) return NANO_BANANA_MODEL;
+    return model;
 }
 
 /**
@@ -371,28 +382,34 @@ export async function runResolve(state, notify = () => {}) {
                 notify,
             });
             resolved.layers = split.layers;
-            if (split.layers.length) {
+            if (split.layers.length || split.svg) {
                 resolved.layersTarget = target.rel;
                 resolved.layerFrame = split.frame;
                 if (split.base) resolved.layerBase = split.base;
                 notify({ type: 'resolve.layers', count: split.layers.length, target: target.rel });
-                // One file with the layers as native JPEG XL layers: the base is the canvas,
-                // every transparent layer blends at its box, and the lossless codestream
-                // reconstructs the composite pixel for pixel.
-                try {
-                    const packed = await packLayersToJxl({
-                        root,
-                        outDir,
-                        target: target.rel,
-                        frame: split.frame,
-                        base: split.base ?? null,
-                        layers: split.layers,
-                        engine,
-                    });
-                    resolved.layerJxl = packed;
-                    notify({ type: 'resolve.layers.jxl', ...packed });
-                } catch (error) {
-                    warnings.push(`resolve: the layers were not packed into JPEG XL (${error?.message ?? error})`);
+                if (split.svg) {
+                    resolved.layerFormat = 'svg';
+                    resolved.layerSvg = split.svg;
+                    notify({ type: 'resolve.layers.svg', ...split.svg });
+                } else {
+                    // One file with the layers as native JPEG XL layers: the base is the canvas,
+                    // every transparent layer blends at its box, and the lossless codestream
+                    // reconstructs the composite pixel for pixel.
+                    try {
+                        const packed = await packLayersToJxl({
+                            root,
+                            outDir,
+                            target: target.rel,
+                            frame: split.frame,
+                            base: split.base ?? null,
+                            layers: split.layers,
+                            engine,
+                        });
+                        resolved.layerJxl = packed;
+                        notify({ type: 'resolve.layers.jxl', ...packed });
+                    } catch (error) {
+                        warnings.push(`resolve: the layers were not packed into JPEG XL (${error?.message ?? error})`);
+                    }
                 }
             } else {
                 warnings.push('resolve: the layer split produced no layers');
@@ -424,6 +441,23 @@ async function splitLayers({ root, outDir, target, config, roles, model, effort,
     // The layer route is a route of its own: the host that serves seedream-5.5 is not the host
     // that repairs a picture, and the key of that host is a key of its own.
     const layerModel = resolveLayerModel({ config, imageModel });
+    const layerFormat = String(config?.stages?.resolve?.layerFormat ?? 'png').trim().toLowerCase() === 'svg'
+        ? 'svg'
+        : 'png';
+    const askedSource = String(config?.stages?.resolve?.layerSource ?? 'auto').trim().toLowerCase();
+    if (layerFormat === 'svg' && askedSource !== 'director') {
+        // The editable multi-layer SVG is a native mode of Nano Banana 3 only: a picture model
+        // of the repairs cannot answer it, so the SVG route asks the Nano Banana family itself.
+        const svgModel = isNanoBananaLayer(layerModel) ? layerModel : NANO_BANANA_MODEL;
+        const svgChannels = typeof client?.channels === 'function' ? client.channels('layers', svgModel) : [];
+        if (!svgChannels.length) {
+            warnings.push('resolve: no image backend of the layer route has a key — the SVG layers need Gemini Nano Banana 3');
+            return { layers: [], frame: null, base: null, svg: null };
+        }
+        return await splitLayersWithNanoSvg({
+            root, outDir, target, config, channels: svgChannels, model: svgModel, engine, warnings, notify,
+        });
+    }
     const channels = typeof client?.channels === 'function' ? client.channels('layers', layerModel) : [];
     const source = resolveLayerSource({ config, imageModel, channels });
     if (source === 'seedream') {
@@ -713,6 +747,152 @@ async function splitLayersWithNanoBanana({ root, outDir, target, config, channel
         });
     }
     return { layers, frame: baseFrame, base };
+}
+
+/**
+ * Turn one screen into an editable multi-layer SVG document with Gemini Nano Banana 3.
+ *
+ * The native SVG task answers one SVG with named top-level layer groups plus a PNG preview.
+ * The whole document is saved as `layers/00-layers.svg`, the preview as `layers/00-preview.png`,
+ * and every top-level layer group is also cut into its own SVG document (`layers/NN-<name>.svg`)
+ * with the shared defs repeated, so the layers can be listed like any other layer of the
+ * decomposition and edited separately.
+ * @param {{ root: string, outDir: string, target: string, config: object, channels: object[],
+ *   model: string, engine: string, warnings: string[], notify?: Function }} params
+ * @returns {Promise<{ layers: object[], frame: object|null, base: null, svg: object|null }>}
+ * @ai.hint io
+ */
+async function splitLayersWithNanoSvg({ root, outDir, target, config, channels, model, engine, warnings, notify = () => {} }) {
+    const abs = path.resolve(root, target);
+    const bytes = await readFile(abs).catch(() => null);
+    if (!bytes) {
+        warnings.push(`resolve: cannot read ${target}`);
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+    const screenFrame = await rasterInfo(abs, { cwd: root, engine }).catch(() => null);
+    if (!screenFrame?.width || !screenFrame?.height) {
+        warnings.push(`resolve: cannot read the frame of ${target}`);
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+    if (bytes.length > NANO_BANANA_INPUT_MAX_BYTES) {
+        warnings.push(`resolve: ${target} is too big for the Nano Banana 3 SVG split (${bytes.length} bytes)`);
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+    if (!channels.length) {
+        warnings.push('resolve: no image backend is configured for the Nano Banana 3 SVG layer split');
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+    const maxLayers = Number.isSafeInteger(config?.stages?.resolve?.maxLayers)
+        ? Math.max(0, config.stages.resolve.maxLayers)
+        : 32;
+    if (!maxLayers) {
+        warnings.push('resolve: the layer split is disabled by the layer limit');
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+
+    const layersDir = path.join(root, outDir, LAYERS_DIR);
+    await mkdir(layersDir, { recursive: true });
+
+    const asked = config?.stages?.resolve?.layerPrompt;
+    const prompt = typeof asked === 'string' && asked.trim() ? asked.trim() : NANO_BANANA_SVG_PROMPT;
+    let decomposition;
+    try {
+        decomposition = await decomposeNanoBananaSvg({
+            channels,
+            model,
+            source: { bytes, mime: sniffImage(bytes).mime },
+            prompt,
+            size: `${screenFrame.width}x${screenFrame.height}`,
+            resolution: config?.stages?.resolve?.layerSize ?? 'auto',
+            onPoll: (data) => notify({ type: 'resolve.layers.poll', ...data }),
+            onWarn: (message) => warnings.push(`resolve: ${message}`),
+        });
+    } catch (error) {
+        warnings.push(`resolve: the Nano Banana 3 SVG layer split failed (${model}): ${error?.message ?? error}`);
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+
+    const svgBytes = await downloadImageBytes(decomposition.svg);
+    if (!svgBytes) {
+        warnings.push('resolve: the SVG document of the Nano Banana 3 split was not downloaded');
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+    if (!isSvgDocument(svgBytes)) {
+        warnings.push('resolve: the Nano Banana 3 split answered with a document that is not an SVG');
+        return { layers: [], frame: null, base: null, svg: null };
+    }
+    const svgFile = path.join(layersDir, '00-layers.svg');
+    await writeFile(svgFile, svgBytes);
+    const svgRel = toPosix(path.relative(root, svgFile));
+
+    let previewRel = null;
+    if (decomposition.preview) {
+        const previewBytes = await downloadImageBytes(decomposition.preview);
+        if (previewBytes?.length) {
+            const previewFile = path.join(layersDir, '00-preview.png');
+            await writeFile(previewFile, previewBytes);
+            previewRel = toPosix(path.relative(root, previewFile));
+        }
+    }
+    if (!previewRel) {
+        try {
+            const previewFile = path.join(layersDir, '00-preview.png');
+            await rasterizeSvg({
+                input: svgRel,
+                output: toPosix(path.relative(root, previewFile)),
+                cwd: root,
+                engine,
+            });
+            previewRel = toPosix(path.relative(root, previewFile));
+        } catch (error) {
+            warnings.push(`resolve: the SVG preview was not rendered (${error?.message ?? error})`);
+        }
+    }
+
+    const parsed = splitSvgLayers(svgBytes.toString('utf8'));
+    const layers = [];
+    for (const group of parsed.layers) {
+        if (layers.length >= maxLayers) {
+            warnings.push(`resolve: more than ${maxLayers} SVG layer(s) are kept`);
+            break;
+        }
+        const name = layerSlug(group.name, group.index ?? layers.length);
+        const file = `${String(layers.length + 1).padStart(2, '0')}-${name}.svg`;
+        const output = path.join(layersDir, file);
+        await writeFile(output, group.svg, 'utf8');
+        layers.push({
+            name,
+            description: '',
+            path: toPosix(path.relative(root, output)),
+            screen: target,
+            box: { x: 0, y: 0, width: screenFrame.width, height: screenFrame.height },
+            z: layers.length + 1,
+            format: 'svg',
+            svgLayer: group.id ?? null,
+        });
+    }
+    if (!parsed.layers.length) {
+        warnings.push('resolve: the SVG document carries no top-level layer groups — it is kept whole');
+    }
+    return {
+        layers,
+        frame: screenFrame,
+        base: null,
+        svg: {
+            format: 'svg',
+            path: svgRel,
+            preview: previewRel,
+            model: decomposition.model ?? model,
+            bytes: svgBytes.length,
+            width: screenFrame.width,
+            height: screenFrame.height,
+            layers: parsed.layers.map((group, index) => ({
+                id: group.id,
+                name: group.name,
+                path: layers[index]?.path ?? null,
+            })),
+        },
+    };
 }
 
 /**

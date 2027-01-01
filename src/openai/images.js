@@ -10,6 +10,8 @@
  * @ai.hint legacy-0.2
  */
 import { randomBytes } from 'node:crypto';
+import { readRasterSize } from '@u2ai/shared/media-image-size';
+import { isJxlBytes } from '@u2ai/shared/media-jxl';
 
 /** Known image size presets of the image APIs. */
 export const IMAGE_SIZES = Object.freeze(['1024x1024', '1024x1536', '1536x1024', '512x512', '256x256']);
@@ -82,6 +84,7 @@ export function paddedSizeToMinPixels(size, model = null) {
  */
 export function sniffImage(bytes) {
     const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes ?? []);
+    if (isJxlBytes(b)) return { mime: 'image/jxl', ext: '.jxl' };
     if (b.length >= 4 && b[0] === 0x89 && b[1] === 0x50) return { mime: 'image/png', ext: '.png' };
     if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { mime: 'image/jpeg', ext: '.jpg' };
     if (b.length >= 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') {
@@ -98,8 +101,10 @@ export function sniffImage(bytes) {
  * @ai.hint pure
  */
 export function readImageSize(buffer) {
-    if (!buffer || buffer.length < 10) return null;
+    if (!buffer || buffer.length < 2) return null;
     const b = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    if (isJxlBytes(b)) return readRasterSize(b, 'image/jxl');
+    if (b.length < 10) return null;
     const tag = (at) => (b.length >= at + 4 ? b.toString('latin1', at, at + 4) : '');
     const u16be = (at) => (b[at] << 8) | b[at + 1];
     const u32be = (at) => ((b[at] << 24) >>> 0) + (b[at + 1] << 16) + (b[at + 2] << 8) + b[at + 3];

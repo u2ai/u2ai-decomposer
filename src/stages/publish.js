@@ -104,6 +104,8 @@ export async function publishDelivery(root, config = {}, state = {}) {
 
     // The layers of the advanced mode lie next to the sheet as well.
     await addDir('layers', toProjectPath(base, path.resolve(base, state.outDir ?? '.', LAYERS_DIR)));
+    const layerJxl = state?.decomposition?.layerJxl?.path;
+    if (typeof layerJxl === 'string' && layerJxl.trim()) await add('layerJxl', layerJxl.trim());
 
     return await publish(base, HOUSE_SYSTEMS.decomposer, {
         delivery: `${delivery}/`,

@@ -24,7 +24,7 @@ import { createToolset } from '../agent/tools.js';
 import { loadSkills } from '../agent/skills.js';
 import { connectMcpServers } from '../agent/mcp.js';
 import { STAGE_DEFS, STAGE_DIRS, STAGE_ROLES } from '../stages/index.js';
-import { DECOMPOSITION_FILE } from '../stages/resolve.js';
+import { DECOMPOSITION_FILE, resolveLayerModel } from '../stages/resolve.js';
 import { publishDelivery } from '../stages/publish.js';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { saveStageManifest } from './manifest.js';
@@ -206,6 +206,17 @@ export async function runPipeline({
     const applied = applyPlan(config, plan, { layersAllowed });
     state.config = applied.config;
     for (const message of applied.warnings) state.warnings.push(`plan: ${message}`);
+    // The layer split was asked for by the flag, the config or the task: the plan may say
+    // `false` (the reception did not see the flag), but it cannot cancel the request.
+    if (layersAllowed) {
+        state.config = {
+            ...state.config,
+            stages: {
+                ...(state.config?.stages ?? {}),
+                resolve: { ...(state.config?.stages?.resolve ?? {}), layers: true },
+            },
+        };
+    }
 
     // --- the stages of the run ----------------------------------------------------
     let toRun;
@@ -247,7 +258,7 @@ export async function runPipeline({
                     imageModel: role.imageModel ?? imageModel ?? config?.imageModel ?? null,
                     // The layer split is a route of its own: its model is worth showing.
                     layerModel: (advanced && stage.id === 'resolve')
-                        ? (config?.stages?.resolve?.layerModel ?? null)
+                        ? resolveLayerModel({ config, imageModel })
                         : null,
                 };
             }),

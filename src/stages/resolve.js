@@ -10,13 +10,15 @@
  *   first file but the last one in the chain — and the file it points at has to exist, because a
  *   decomposition that names a picture nobody can open is not a decomposition.
  *
- *   The layer split is the advanced part, and it has two sources:
+ *   The layer split is the advanced part, and it has three sources:
  *     - `seedream`: the model of the layer route (seedream-5.5) splits the screen itself and answers
  *       with a base picture and transparent PNG layers, each with a bounding box in the coordinates
  *       of the base. The file of a layer is scaled on its own by the model, so it is brought to
  *       `w × h` of its box before it is written — the pixels of the file are not the coordinates of
  *       the base. The route is a route of its own: the host that serves that model is not the host
  *       that repairs a picture, and its key is its own (`APIMART_API_KEY` by default);
+ *     - `nano-banana`: Gemini Nano Banana 3 splits the screen itself and answers with an opaque
+ *       background first and transparent PNG layers aligned to the same canvas (no bounding boxes);
  *     - `director`: the text role names the layers with a box and the harness cuts those boxes out
  *       of the pixels of the screen.
  *
@@ -39,6 +41,7 @@ import { ROLE_INSTRUCTIONS } from '../roles/index.js';
 import { resolveInside, toPosix } from '@u2ai/shared/agent-paths-words';
 import { toolSpecs } from '../agent/tool-specs.js';
 import { rasterCrop, rasterFitToBox, rasterInfo } from '../image/raster.js';
+import { packLayersToJxl } from '../image/layers-jxl.js';
 import { downscaleToMaxSide } from '../image/sizing.js';
 import { sniffImage } from '../openai/images.js';
 import { imagePart } from '@u2ai/shared/openai-responses';
@@ -47,6 +50,10 @@ import {
     SEEDREAM_INPUT_MAX_BYTES, SEEDREAM_INPUT_MAX_PIXELS, SEEDREAM_MODEL, decomposeLayers,
     downloadImageBytes, isSeedream55, parseLayerDecomposition,
 } from '../openai/seedream.js';
+import {
+    NANO_BANANA_INPUT_MAX_BYTES, NANO_BANANA_LAYER_PROMPT, decomposeNanoBananaLayers,
+    isNanoBananaLayer,
+} from '../openai/nanobanana.js';
 
 /** Directory of the layer files, next to the decomposition JSON. */
 export const LAYERS_DIR = 'layers';
@@ -176,6 +183,12 @@ export function clampBox(box, frame) {
 }
 
 /**
+ * The prompt of the Nano Banana 3 layer split: the layers are aligned full-canvas pictures,
+ * so there are no bounding boxes to ask for.
+ */
+const NANO_LAYER_PROMPT = NANO_BANANA_LAYER_PROMPT;
+
+/**
  * The model of the layer route: the one that splits a screen into layers.
  *
  * The layer split has a model of its own — it is not the picture model of the repairs. The
@@ -196,21 +209,23 @@ export function resolveLayerModel({ config = null, imageModel = null } = {}) {
 /**
  * Where the layers of the advanced mode come from.
  *
- * `auto` asks the layer route when it can answer — the model of that route is a seedream one
- * (the only one that splits a picture into layers itself) and a host of the route has a key —
- * and falls back to the text role otherwise. The choice can be forced with
- * `stages.resolve.layerSource`.
+ * `auto` asks the layer route when it can answer — the model of that route is a seedream or
+ * Nano Banana 3 one and a host of the route has a key — and falls back to the text role
+ * otherwise. The choice can be forced with `stages.resolve.layerSource`.
  * @param {{ config?: object, imageModel?: string|null, channels?: Array<unknown>|null }} params
- * @returns {'seedream'|'director'}
+ * @returns {'seedream'|'nano-banana'|'director'}
  * @exports
  * @ai.hint pure
  */
 export function resolveLayerSource({ config = null, imageModel = null, channels = null } = {}) {
     const asked = String(config?.stages?.resolve?.layerSource ?? 'auto').trim().toLowerCase();
     if (asked === 'seedream' || asked === 'director') return asked;
-    if (!isSeedream55(resolveLayerModel({ config, imageModel }))) return 'director';
+    if (asked === 'nano-banana' || asked === 'nanobanana' || asked === 'nano') return 'nano-banana';
+    const model = resolveLayerModel({ config, imageModel });
+    const route = isSeedream55(model) ? 'seedream' : (isNanoBananaLayer(model) ? 'nano-banana' : 'director');
+    if (route === 'director') return 'director';
     // Without a host of the layer route the split cannot run: the text role answers instead.
-    return Array.isArray(channels) && !channels.length ? 'director' : 'seedream';
+    return Array.isArray(channels) && !channels.length ? 'director' : route;
 }
 
 /**
@@ -226,6 +241,7 @@ export async function runResolve(state, notify = () => {}) {
     } = state;
     const engine = config?.raster?.engine ?? 'auto';
     const chain = buildChain(state);
+    const wantLayers = Boolean(advanced || config?.stages?.resolve?.layers);
 
     // Every screen points at the file that ended up on the disk — and that file has to be there.
     // One screen may have been cut into several: a collage is three screens, not one.
@@ -275,6 +291,28 @@ export async function runResolve(state, notify = () => {}) {
         }
     }
 
+    // A single picture is not a collage of screens: when the layer split was asked for and the
+    // decompose stage produced no screen (a product photo, a watch, an illustration), the
+    // reference itself is the screen the layers are cut from.
+    if (!entries.some((entry) => entry.rel) && wantLayers) {
+        const candidates = [
+            ...(Array.isArray(state?.references) ? state.references : []),
+            ...(Array.isArray(state?.images) ? state.images : []),
+        ];
+        for (const candidate of candidates) {
+            const rel = toPosix(String(candidate ?? '').trim());
+            if (!rel) continue;
+            const located = await resolveInside(root, rel, { allowRoot: false }).catch(() => null);
+            const info = located ? await stat(located.abs).catch(() => null) : null;
+            if (!info?.isFile()) continue;
+            const name = path.basename(rel).replace(/\.[^.]+$/, '') || 'screen';
+            const screen = { name, source: rel, subReference: rel, subReferenceKind: 'crop' };
+            entries.push({ screen, rel, kind: 'crop', steps: [], missing: false });
+            notes.push(`The layer split works on the reference itself: ${rel}`);
+            break;
+        }
+    }
+
     const resolved = {
         summary: state?.decomposition?.summary
             ?? `Decomposition of ${entries.length} screen(s)`,
@@ -302,6 +340,7 @@ export async function runResolve(state, notify = () => {}) {
     // The sheet of the decomposition is written whole: a reader never sees half of it.
     await writeFileAtomic(jsonPath, `${JSON.stringify(resolved, null, 2)}\n`);
     state.decomposition = resolved;
+    state.screens = resolved.screens;
     state.outputPath = jsonPath;
     notify({
         type: 'resolve.json',
@@ -311,7 +350,6 @@ export async function runResolve(state, notify = () => {}) {
     });
 
     // Advanced mode: one screen split into layers.
-    const wantLayers = Boolean(advanced || config?.stages?.resolve?.layers);
     if (wantLayers) {
         const target = entries.find((entry) => entry.rel);
         if (!target) {
@@ -338,6 +376,24 @@ export async function runResolve(state, notify = () => {}) {
                 resolved.layerFrame = split.frame;
                 if (split.base) resolved.layerBase = split.base;
                 notify({ type: 'resolve.layers', count: split.layers.length, target: target.rel });
+                // One file with the layers as native JPEG XL layers: the base is the canvas,
+                // every transparent layer blends at its box, and the lossless codestream
+                // reconstructs the composite pixel for pixel.
+                try {
+                    const packed = await packLayersToJxl({
+                        root,
+                        outDir,
+                        target: target.rel,
+                        frame: split.frame,
+                        base: split.base ?? null,
+                        layers: split.layers,
+                        engine,
+                    });
+                    resolved.layerJxl = packed;
+                    notify({ type: 'resolve.layers.jxl', ...packed });
+                } catch (error) {
+                    warnings.push(`resolve: the layers were not packed into JPEG XL (${error?.message ?? error})`);
+                }
             } else {
                 warnings.push('resolve: the layer split produced no layers');
             }
@@ -373,7 +429,10 @@ async function splitLayers({ root, outDir, target, config, roles, model, effort,
     if (source === 'seedream') {
         return await splitLayersWithSeedream({ root, outDir, target, config, channels, model: layerModel, engine, warnings, notify });
     }
-    if (isSeedream55(layerModel)) {
+    if (source === 'nano-banana') {
+        return await splitLayersWithNanoBanana({ root, outDir, target, config, channels, model: layerModel, engine, warnings, notify });
+    }
+    if (isSeedream55(layerModel) || isNanoBananaLayer(layerModel)) {
         // The route of the layers is up, but no host of it has a key: the text role answers.
         warnings.push('resolve: no image backend of the layer route has a key — the text role splits the screen instead');
     }
@@ -530,6 +589,129 @@ async function splitLayersWithSeedream({ root, outDir, target, config, channels,
         });
     }
 
+    return { layers, frame: baseFrame, base };
+}
+
+/**
+ * Split one screen into layers with Gemini Nano Banana 3: the model answers with the opaque
+ * background first and transparent PNG layers aligned to the original canvas, so every layer
+ * is placed at the origin of the base frame instead of a bounding box.
+ * @param {{ root: string, outDir: string, target: string, config: object, channels: object[],
+ *   model: string, engine: string, warnings: string[], notify?: Function }} params
+ * @returns {Promise<{ layers: object[], frame: object|null, base: object|null }>}
+ * @ai.hint io
+ */
+async function splitLayersWithNanoBanana({ root, outDir, target, config, channels, model, engine, warnings, notify = () => {} }) {
+    const abs = path.resolve(root, target);
+    const bytes = await readFile(abs).catch(() => null);
+    if (!bytes) {
+        warnings.push(`resolve: cannot read ${target}`);
+        return { layers: [], frame: null, base: null };
+    }
+    const screenFrame = await rasterInfo(abs, { cwd: root, engine }).catch(() => null);
+    if (!screenFrame?.width || !screenFrame?.height) {
+        warnings.push(`resolve: cannot read the frame of ${target}`);
+        return { layers: [], frame: null, base: null };
+    }
+    if (bytes.length > NANO_BANANA_INPUT_MAX_BYTES) {
+        warnings.push(`resolve: ${target} is too big for the Nano Banana 3 split (${bytes.length} bytes)`);
+        return { layers: [], frame: null, base: null };
+    }
+    if (!channels.length) {
+        warnings.push('resolve: no image backend is configured for the Nano Banana 3 layer split');
+        return { layers: [], frame: null, base: null };
+    }
+    const maxLayers = Number.isSafeInteger(config?.stages?.resolve?.maxLayers)
+        ? Math.max(0, config.stages.resolve.maxLayers)
+        : 32;
+    if (!maxLayers) {
+        warnings.push('resolve: the layer split is disabled by the layer limit');
+        return { layers: [], frame: null, base: null };
+    }
+
+    const layersDir = path.join(root, outDir, LAYERS_DIR);
+    await mkdir(layersDir, { recursive: true });
+
+    const asked = config?.stages?.resolve?.layerPrompt;
+    const prompt = typeof asked === 'string' && asked.trim() ? asked.trim() : NANO_LAYER_PROMPT;
+    let decomposition;
+    try {
+        decomposition = await decomposeNanoBananaLayers({
+            channels,
+            model,
+            source: { bytes, mime: sniffImage(bytes).mime },
+            prompt,
+            size: config?.stages?.resolve?.layerSize ?? 'auto',
+            coordinateFrame: { width: screenFrame.width, height: screenFrame.height },
+            onPoll: (data) => notify({ type: 'resolve.layers.poll', ...data }),
+            onWarn: (message) => warnings.push(`resolve: ${message}`),
+        });
+    } catch (error) {
+        warnings.push(`resolve: the Nano Banana 3 layer split failed (${model}): ${error?.message ?? error}`);
+        return { layers: [], frame: null, base: null };
+    }
+
+    let base = null;
+    let baseFrame = decomposition.base?.size?.width && decomposition.base?.size?.height
+        ? { width: decomposition.base.size.width, height: decomposition.base.size.height }
+        : null;
+    if (decomposition.base?.url) {
+        const baseBytes = await downloadImageBytes(decomposition.base.url);
+        if (baseBytes) {
+            const baseFile = path.join(layersDir, '00-base.png');
+            await writeFile(baseFile, baseBytes);
+            const info = await rasterInfo(baseFile, { cwd: root, engine }).catch(() => null);
+            if (info?.width && info?.height) baseFrame = { width: info.width, height: info.height };
+            base = { path: toPosix(path.relative(root, baseFile)), frame: baseFrame };
+        } else {
+            warnings.push('resolve: the base picture of the Nano Banana 3 decomposition was not downloaded');
+        }
+    }
+    if (!baseFrame) baseFrame = { width: screenFrame.width, height: screenFrame.height };
+
+    const layers = [];
+    for (const raw of decomposition.layers) {
+        if (layers.length >= maxLayers) {
+            warnings.push(`resolve: more than ${maxLayers} layer(s) are kept`);
+            break;
+        }
+        const name = layerSlug(raw?.name, layers.length);
+        const image = await downloadImageBytes(raw.url);
+        if (!image) {
+            warnings.push(`resolve: the layer "${name}" was not downloaded`);
+            continue;
+        }
+        const file = `${String(layers.length + 1).padStart(2, '0')}-${name}.png`;
+        const output = path.join(layersDir, file);
+        await writeFile(output, image);
+        // The Nano Banana layers are aligned to the original canvas; bring a layer that came
+        // back in another frame to the canvas of the base so the composite stays pixel-aligned.
+        let fitted = null;
+        try {
+            fitted = await rasterFitToBox({
+                input: output,
+                output,
+                width: baseFrame.width,
+                height: baseFrame.height,
+                cwd: root,
+                engine,
+            });
+        } catch (error) {
+            warnings.push(`resolve: the layer "${name}" was not fitted to the base frame (${error?.message ?? error})`);
+        }
+        if (fitted && fitted.aspectDiff > 0.05) {
+            warnings.push(`resolve: the layer "${name}" was drawn in a different proportion than the base frame `
+                + `(${(fitted.aspectDiff * 100).toFixed(1)}%)`);
+        }
+        layers.push({
+            name,
+            description: String(raw?.description ?? '').trim(),
+            path: toPosix(path.relative(root, output)),
+            screen: target,
+            box: { x: 0, y: 0, width: baseFrame.width, height: baseFrame.height },
+            z: Number.isFinite(raw?.z) ? raw.z : layers.length + 1,
+        });
+    }
     return { layers, frame: baseFrame, base };
 }
 

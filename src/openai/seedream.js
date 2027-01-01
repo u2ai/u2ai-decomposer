@@ -9,7 +9,7 @@
  *   SEEDREAM_GENERATION_MAX_PIXELS, SEEDREAM_INPUT_MAX_BYTES, SEEDREAM_INPUT_MAX_PIXELS,
  *   isSeedream55, seedreamLayerSize, seedreamGenerationSize, layerDecompositionBody, generationBody,
  *   normalizeLayerBox, parseLayerDecomposition, taskImageSources, downloadImageBytes,
- *   decomposeLayers, generateImage
+ *   decomposeLayers, generateImage, runTask
  * @ai.tags images, seedream, decomposition, layers
  * @ai.hint io
  * @ai.hint legacy-0.2
@@ -37,6 +37,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ApiError, outOfCredit } from '@u2ai/shared/openai-errors';
+import { isJxlBytes, jxlDecodePng } from '@u2ai/shared/media-jxl';
 import { sniffImage } from './images.js';
 
 /** Default model id of the seedream-5.5 route. */
@@ -460,7 +461,8 @@ function channelChain(channels, what) {
  * @returns {Promise<object>} the completed task answer
  * @ai.hint io
  */
-async function pollTask(channel, taskId, { signal, timeoutMs = DEFAULT_TASK_TIMEOUT_MS, onPoll = null, pollIntervalMs = null } = {}) {
+async function pollTask(channel, taskId, { signal, timeoutMs = DEFAULT_TASK_TIMEOUT_MS, onPoll = null,
+    pollIntervalMs = null, label = 'The image task' } = {}) {
     const startedAt = Date.now();
     let polls = 0;
     for (;;) {
@@ -471,7 +473,7 @@ async function pollTask(channel, taskId, { signal, timeoutMs = DEFAULT_TASK_TIME
         try { onPoll?.({ taskId, status: data?.status ?? 'unknown', polls, elapsedMs: Date.now() - startedAt }); } catch { /* observer */ }
         if (data?.status === 'completed') return result;
         if (data?.status === 'failed' || data?.status === 'canceled' || data?.status === 'cancelled') {
-            throw new ApiError(`The seedream-5.5 task ended with the status "${data.status}"${data.error ? `: ${data.error}` : ''}.`, {
+            throw new ApiError(`${label} ended with the status "${data.status}"${data.error ? `: ${data.error}` : ''}.`, {
                 // `reason` is carried on the error itself: it is what tells a refused picture apart
                 // from a timeout, and the caller has to be able to ask without parsing prose.
                 code: 'TASK_FAILED',
@@ -480,7 +482,7 @@ async function pollTask(channel, taskId, { signal, timeoutMs = DEFAULT_TASK_TIME
             });
         }
         if (Date.now() - startedAt > timeoutMs) {
-            throw new ApiError(`The seedream-5.5 task did not finish within ${Math.round(timeoutMs / 60_000)} min (task ${taskId}).`, {
+            throw new ApiError(`${label} did not finish within ${Math.round(timeoutMs / 60_000)} min (task ${taskId}).`, {
                 code: 'TASK_TIMEOUT', details: { taskId, polls },
             });
         }
@@ -489,24 +491,26 @@ async function pollTask(channel, taskId, { signal, timeoutMs = DEFAULT_TASK_TIME
             : (Date.now() - startedAt < POLL_FAST_WINDOW_MS ? POLL_FAST_MS : POLL_SLOW_MS);
         if (wait > 0) {
             await sleep(wait, undefined, { signal }).catch(() => {
-                throw new ApiError('Waiting for the seedream-5.5 task was interrupted.', { code: 'ABORTED' });
+                throw new ApiError(`Waiting for ${label.toLowerCase()} was interrupted.`, { code: 'ABORTED' });
             });
         }
     }
 }
 
 /**
- * Post one seedream-5.5 body and wait for its task, walking the host chain.
- * Both modes of this model are asynchronous — generation answers a task id exactly like
- * decomposition does — so the schedule and the host walk belong here rather than in each caller.
- * The task is polled on the host that created it, because a task id means nothing to the others.
+ * Post one image-task body and wait for its task, walking the host chain.
+ * Both the seedream-5.5 and the Nano Banana 3 routes are asynchronous — generation answers
+ * a task id exactly like decomposition does — so the schedule and the host walk belong
+ * here rather than in each caller. The task is polled on the host that created it, because
+ * a task id means nothing to the others.
  * @param {{ channels: Array<{ call: Function, label?: string }>, model: string, body: object,
  *   signal?: AbortSignal, timeoutMs?: number, onPoll?: Function, onWarn?: Function, what: string,
  *   noResult: string, pollIntervalMs?: number|null }} options
  * @returns {Promise<{ raw: object, taskId: string|null, host: string|null }>}
+ * @exports
  * @ai.hint io
  */
-async function runSeedreamTask({ channels, model, body, signal, timeoutMs, onPoll = null, onWarn = null,
+export async function runTask({ channels, model, body, signal, timeoutMs, onPoll = null, onWarn = null,
     what = 'The seedream-5.5 task', noResult = 'The seedream-5.5 answer carries neither a task id nor a result.',
     pollIntervalMs = null }) {
     const chain = channelChain(channels, what);
@@ -522,7 +526,9 @@ async function runSeedreamTask({ channels, model, body, signal, timeoutMs, onPol
                 if (taskImageSources(created).length) return { raw: created, taskId: null, host: channel.label ?? null };
                 throw new ApiError(noResult, { code: 'INVALID_RESPONSE', details: { keys: Object.keys(created ?? {}) } });
             }
-            const settled = await pollTask(channel, taskId, { signal, timeoutMs, onPoll, pollIntervalMs });
+            const settled = await pollTask(channel, taskId, {
+                signal, timeoutMs, onPoll, pollIntervalMs, label: what,
+            });
             return { raw: settled, taskId, host: channel.label ?? null };
         } catch (error) {
             // A host that does not serve the model is that host's answer, not the route's: the next
@@ -562,8 +568,13 @@ export async function decomposeLayers({ channels, source, model = SEEDREAM_MODEL
     if (Buffer.byteLength(source?.bytes ?? '') > SEEDREAM_INPUT_MAX_BYTES) {
         throw new ApiError(`The decomposition input is larger than ${SEEDREAM_INPUT_MAX_BYTES} bytes — shrink the image.`, { code: 'IMAGE_TOO_LARGE' });
     }
-    const body = layerDecompositionBody({ model, source, prompt, size, maxImages, textRecognition });
-    const { raw, taskId, host } = await runSeedreamTask({
+    let inputSource = source;
+    if (source?.bytes?.length && (isJxlBytes(source.bytes) || String(source.mime ?? '').toLowerCase() === 'image/jxl')) {
+        const decoded = await jxlDecodePng(source.bytes);
+        inputSource = { bytes: decoded.png, mime: 'image/png' };
+    }
+    const body = layerDecompositionBody({ model, source: inputSource, prompt, size, maxImages, textRecognition });
+    const { raw, taskId, host } = await runTask({
         channels, model, body, signal, timeoutMs, onPoll, onWarn, pollIntervalMs,
         what: 'The layer decomposition',
         noResult: 'The seedream-5.5 answer carries neither a task id nor a decomposition result.',
@@ -589,11 +600,19 @@ export async function decomposeLayers({ channels, source, model = SEEDREAM_MODEL
 export async function generateImage({ channels, model = SEEDREAM_MODEL, prompt, source = null, references = null,
     size = '1K', background = 'transparent', format = 'png', signal, timeoutMs, onPoll = null, onWarn = null,
     pollIntervalMs = null }) {
+    let sourceUri = null;
+    if (source?.bytes?.length) {
+        if (isJxlBytes(source.bytes) || String(source.mime ?? '').toLowerCase() === 'image/jxl') {
+            sourceUri = (await jxlDecodePng(source.bytes)).dataUrl;
+        } else {
+            sourceUri = toDataUri(source.bytes, source.mime ?? 'image/png');
+        }
+    }
     const urls = Array.isArray(references) && references.length
         ? references
-        : (source?.bytes?.length ? [toDataUri(source.bytes, source.mime ?? 'image/png')] : []);
+        : (sourceUri ? [sourceUri] : []);
     const body = generationBody({ model, prompt, references: urls, size, background, format });
-    const { raw, taskId } = await runSeedreamTask({
+    const { raw, taskId } = await runTask({
         channels, model, body, signal, timeoutMs, onPoll, onWarn, pollIntervalMs,
         what: 'The seedream-5.5 generation',
         noResult: 'The seedream-5.5 answer carries neither a task id nor a picture.',

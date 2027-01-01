@@ -632,7 +632,7 @@ The split happens only when somebody asked for it: `--advanced`, or `stages.reso
 words (`layers`, `layered`, «послойно», «слои»). A plan that asks for the split on its own is
 refused, with a warning: the split is expensive and it changes the shape of the delivery.
 
-`--advanced` splits one screen into layers. There are two sources:
+`--advanced` splits one screen into layers. There are three sources:
 
 - `seedream` — the model of the layer route (`seedream-5-5`) splits the screen itself and answers
   with a base picture and transparent PNG layers, each with a bounding box. The base is written to
@@ -640,17 +640,26 @@ refused, with a warning: the split is expensive and it changes the shape of the 
   its own to the chosen tier, so the file of a layer is not the frame of its box: each file is
   brought to `w × h` of its box before it is written, and the box says where the layer belongs —
   `(x, y)` over the base.
+- `nano-banana` — Gemini Nano Banana 3 (`google/gemini-nano-banana-3`) splits the screen itself
+  with `layer_decomposition: true`. The first picture of the answer is the opaque background and
+  the rest are transparent PNG layers aligned to the original canvas; there are no bounding boxes,
+  so every layer is written at the full frame of the base (`box: { x: 0, y: 0, width, height }`).
 - `director` — the text role names the layers with a box and the harness cuts those boxes out of
   the pixels of the screen.
 
-`auto` (the default) picks `seedream` when the layer route can answer — its model is a seedream
-one and a host of the route has a key — and `director` otherwise.
+`auto` (the default) picks `seedream` or `nano-banana` when the layer model is one of them and a
+host of the route has a key, and `director` otherwise. The layer model is `stages.resolve.layerModel`
+when set, then `--image-model`, then `seedream-5-5`. The layers of a screen are also packed into
+one lossless JPEG XL file (`layers.jxl` next to the screen, referenced as `layerJxl` in
+`decomposition.json`): the base is a full-canvas `replace` frame, transparent layers are `blend`
+frames and opaque crops are `replace` frames, with the layer metadata stored in XMP JSON.
 
 #### The layer route: APIMart
 
-The layer split is a route of its own: the host that serves `seedream-5-5` is not the host that
-repairs a picture, and the picture hosts do not know the model. The route is listed in
-`layerBackends`, and the key is read from the environment variable the entry names:
+The layer split is a route of its own: the host that serves `seedream-5-5` and
+`google/gemini-nano-banana-3` is not the host that repairs a picture, and the picture hosts do not
+know those models. The route is listed in `layerBackends`, and the key is read from the environment
+variable the entry names:
 
 ```json
 {
@@ -667,8 +676,14 @@ ai-decompose -i screen.png --advanced
 
 The request is `POST https://api.apimart.ai/v1/images/generations` with
 `layer_decomposition: true` and exactly one input image; the answer is a task, and the task is
-polled on the same host (`GET /v1/tasks/{task_id}`) until it is `completed`. The layers come back
-as transparent PNGs with a bounding box in the coordinates of the base picture.
+polled on the same host (`GET /v1/tasks/{task_id}`) until it is `completed`. Seedream answers with
+transparent PNGs and a bounding box in the coordinates of the base picture; Nano Banana 3 answers
+with the opaque background first and full-canvas transparent PNGs in bottom-to-top order, takes
+`resolution` only `1K` or `2K` (default `2K`) and requires a `prompt`:
+
+```
+ai-decompose -i screen.png --advanced --image-model google/gemini-nano-banana-3
+```
 
 Without the key the run does not fail: the text role splits the screen instead, and the run says
 so (`no image backend of the layer route has a key — the text role splits the screen instead`).
@@ -869,11 +884,11 @@ The section of the resolve stage:
 |-------|---------|
 | `layers` | Emit `layers/` next to `decomposition.json` |
 | `maxLayers` | How many layers of one screen are kept |
-| `layerSource` | `auto` \| `seedream` \| `director` |
-| `layerModel` | The model of the layer route: `seedream-5-5` |
-| `layerSize` | The tier of the seedream decomposition: `auto` \| `1K` \| `1.5K` \| `2K` |
-| `textRecognition` | Ask the model for the OCR of the text layers |
-| `layerPrompt` | The prompt of the decomposition (the tight-box wording by default; `""` sends no prompt) |
+| `layerSource` | `auto` \| `seedream` \| `nano-banana` \| `director` |
+| `layerModel` | The model of the layer route: `seedream-5-5`, `google/gemini-nano-banana-3`, or `null` to use `--image-model` |
+| `layerSize` | The tier of the layer route: `auto` \| `1K` \| `1.5K` \| `2K` (Nano Banana 3 takes `1K` \| `2K`) |
+| `textRecognition` | Ask the model for the OCR of the text layers (seedream-5.5 only) |
+| `layerPrompt` | The prompt of the decomposition (`null` uses the wording of the route; `""` sends no prompt) |
 
 ### Progress and long requests
 

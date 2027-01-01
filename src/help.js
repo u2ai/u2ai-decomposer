@@ -36,7 +36,7 @@ Options:
   -m, --model <name>      AI model override.
   --image-model <name>    Image editing model override.
   --effort <level>        Reasoning effort: low | medium | high | xhigh.
-  --advanced              Enable advanced mode (layer split: seedream-5.5 or the director role).
+  --advanced              Enable advanced mode (layer split: seedream-5.5, Gemini Nano Banana 3 or the director role).
   --dry-run               Show what would be done without executing.
   --stop-after <stage>    Stop after this stage (inclusive).
   --batch                 Submit the requests of the parallel rounds as one batch
@@ -135,9 +135,10 @@ Config:
   refuse the model, the next model of fallback.models gets the request.
   A host that refuses for the lack of money is remembered and skipped.
   The layer split is a route of its own: layerBackends names the hosts that
-  serve seedream-5.5 (APIMart by default, key in APIMART_API_KEY), and
-  stages.resolve.layerModel names the model. Without a key the text role
-  splits the screen instead.
+  serve seedream-5.5 and Gemini Nano Banana 3 (APIMart by default, key in
+  APIMART_API_KEY), and stages.resolve.layerModel names the model (null uses
+  --image-model, then seedream-5-5). Without a key the text role splits the
+  screen instead.
   plan.enabled turns the reception off: the run then does the usual work.
   plan.maxTurns is the budget of the reception.
   limits.maxPossibleTurns is the ceiling of the turns of one role call: the budget

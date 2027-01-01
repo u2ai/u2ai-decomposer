@@ -19,6 +19,7 @@
 import path from 'node:path';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { canvasLib } from './canvas.js';
+import { isJxlBytes, jxlDecode, jxlInfo } from '@u2ai/shared/media-jxl';
 
 /** Cached module handles. null = not tried yet, false = unavailable, object = the module. */
 let _sharp = null;
@@ -151,6 +152,15 @@ export function fitBox(sourceWidth, sourceHeight, cellWidth, cellHeight) {
 export async function rasterInfo(file, { cwd = process.cwd(), engine = 'auto' } = {}) {
     const abs = toAbs(cwd, file);
     const bytes = await readFile(abs);
+    if (isJxlBytes(bytes)) {
+        const info = await jxlInfo(bytes);
+        return {
+            width: info?.width ?? 0,
+            height: info?.height ?? 0,
+            format: 'jxl',
+            hasAlpha: Boolean(info?.hasAlpha),
+        };
+    }
     if (engine !== 'canvas' && isSvgBytes(bytes)) {
         const rendered = await resvgPng(bytes).catch(() => null);
         if (rendered) return { width: rendered.width, height: rendered.height, format: 'svg', hasAlpha: true };
@@ -250,6 +260,20 @@ export async function rasterAlphaSoftShare({ input, cwd = process.cwd(), engine 
  * @ai.hint io
  */
 export async function decodeRgba(bytes, preferred = 'auto', maxSide = null) {
+    if (isJxlBytes(bytes)) {
+        const decoded = await jxlDecode(bytes);
+        let frame = { width: decoded.width, height: decoded.height, channels: 4, data: decoded.data };
+        if (maxSide && Math.max(frame.width, frame.height) > maxSide) {
+            const scale = maxSide / Math.max(frame.width, frame.height);
+            frame = await scaleRgba(
+                frame,
+                Math.max(1, Math.round(frame.width * scale)),
+                Math.max(1, Math.round(frame.height * scale)),
+                preferred,
+            );
+        }
+        return frame;
+    }
     // SVG is rendered by ReSVG first: a dedicated renderer keeps gradients, masks, and text metrics
     // closer to the document than a raster library's SVG side feature. node-canvas stays the fallback.
     if (preferred !== 'canvas' && isSvgBytes(bytes)) {

@@ -66,9 +66,9 @@ export const defaults = {
   /**
    * Ordered hosts of the layer route — the host that splits a screen into layers.
    *
-   * The layer split is a different model on a different host: only APIMart serves seedream-5.5,
-   * and the picture hosts above do not know it. The key is read from the environment variable
-   * named in `env`, so it never lands in the config file.
+   * The layer split is a different model on a different host: APIMart serves both seedream-5.5
+   * and Gemini Nano Banana 3, and the picture hosts above do not know them. The key is read
+   * from the environment variable named in `env`, so it never lands in the config file.
    */
   layerBackends: [
     { baseURL: 'https://api.apimart.ai/v1', env: 'APIMART_API_KEY' },
@@ -334,15 +334,15 @@ export const defaults = {
       layers: false,
       /** Max layers of one screen kept from the split. */
       maxLayers: 32,
-      /** Where the layers come from: auto | seedream | director. */
+      /** Where the layers come from: auto | seedream | nano-banana | director. */
       layerSource: 'auto',
-      /** The model of the layer route: the one that splits a screen into layers. */
-      layerModel: 'seedream-5-5',
-      /** The tier the seedream decomposition runs at: auto | 1K | 1.5K | 2K. */
+      /** The model of the layer route; null asks the image model (then seedream-5-5 by default). */
+      layerModel: null,
+      /** The tier of the layer route: seedream takes auto|1K|1.5K|2K, Nano Banana 3 takes 1K|2K. */
       layerSize: 'auto',
-      /** Ask the image model for the OCR of the text layers. */
+      /** Ask the image model for the OCR of the text layers (seedream-5.5 only). */
       textRecognition: true,
-      /** The prompt of the seedream decomposition (the tight-box wording by default). */
+      /** The prompt of the layer split; null uses the wording of the chosen route. */
       layerPrompt: null,
     },
   },

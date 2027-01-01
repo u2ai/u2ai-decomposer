@@ -108,9 +108,17 @@ cannot cut has no rectangle and stays a name only.`
 Name the files by their order: 01-home.png, 02-checkout.png.
 Never list a file you did not actually create.
 For a rectified or regenerated view, run compare_images against the source.`;
+    const layersRequested = Boolean(state.advanced || config?.stages?.resolve?.layers);
+    const layerBrief = layersRequested
+        ? '\nThe layer split is requested: if the reference is one picture rather than a collage of screens '
+            + '(a product photo, an object, an illustration), keep the whole reference as a single screen '
+            + '(the whole-picture rectangle in inline mode, or a copy written into the screens directory) '
+            + 'so the resolve stage has a screen to split into layers.'
+        : '';
 
     const resolved = roles.resolve?.('decomposer');
-    const instructions = [resolved?.instructions ?? ROLE_INSTRUCTIONS.decomposer, brief].join('\n\n');
+    const instructions = [resolved?.instructions ?? ROLE_INSTRUCTIONS.decomposer, brief, layerBrief]
+        .filter(Boolean).join('\n\n');
 
     const result = await roles.run('decomposer', {
         text: mode === 'inline'

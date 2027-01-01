@@ -35,7 +35,7 @@ export const ENUMS = Object.freeze({
    */
   rectifyModes: Object.freeze(['auto', 'geometry', 'ai-mode']),
   /** Where the layers of the advanced mode come from. */
-  layerSources: Object.freeze(['auto', 'seedream', 'director']),
+  layerSources: Object.freeze(['auto', 'seedream', 'nano-banana', 'director']),
   /** The tiers the seedream decomposition accepts; ratios and pixel frames are refused. */
   seedreamLayerSizes: Object.freeze(['auto', '1K', '1.5K', '2K']),
   rasterEngines: Object.freeze(['auto', 'sharp', 'canvas', 'magick']),

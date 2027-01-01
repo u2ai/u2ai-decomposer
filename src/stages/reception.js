@@ -30,7 +30,7 @@ import { imagePart } from '@u2ai/shared/openai-responses';
 import { imageModelFor, sniffImage } from '../openai/images.js';
 import { toPosix } from '@u2ai/shared/agent-paths-words';
 import { STAGE_DEFS, STAGE_IDS } from './index.js';
-import { STAGE_PARAMS, defaultPlan, normalizePlan } from './plan.js';
+import { STAGE_PARAMS, defaultPlan, mentionsLayers, normalizePlan } from './plan.js';
 
 /** The reception plans the work and does not do it: it gets no tools at all. */
 export const RECEPTION_TOOLS = Object.freeze([]);
@@ -124,7 +124,10 @@ export async function runReception(state, notify = () => {}) {
             ? `The picture model of the run: ${editor}. The ai-mode of the rectify stage is possible.`
             : 'There is no picture model in this run: the ai-mode of the rectify stage is not possible, '
                 + 'the geometry mode is the one that may be chosen.',
-    ].join('\n');
+        state.advanced || state.config?.stages?.resolve?.layers === true || mentionsLayers(prompt)
+            ? 'The layer split is requested for this run: set the layers parameter of resolve to true.'
+            : null,
+    ].filter((line) => line !== null).join('\n');
 
     const result = await roles.run('reception', {
         text,

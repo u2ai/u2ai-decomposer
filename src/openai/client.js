@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { ApiError, outOfCredit } from '@u2ai/shared/openai-errors';
+import { ApiError, isModelRefusal, outOfCredit } from '@u2ai/shared/openai-errors';
 import { createHttp, readBody, normalizeBaseURL, retryDelayMs } from '@u2ai/shared/openai-http';
 import { resolveBackends, requestTimeoutMs, streamUnsupported } from '@u2ai/shared/openai-client';
 import { parseSSE } from '@u2ai/shared/openai-sse';
@@ -26,6 +26,7 @@ import {
     backgroundValue, encodeMultipart, imageSizeFields, imageSources, sniffImage,
 } from './images.js';
 import { fallbackChain } from '@u2ai/shared/openai-fallback';
+import { modelNameVariants } from '@u2ai/shared/model-refs';
 import {
     BATCH_ENDPOINT, BATCH_WINDOW, BATCH_SUBMITTED, batchEndpointFor, createBatcher,
     fetchBatch, submitBatch,
@@ -71,6 +72,8 @@ export async function createClient({
     const announce = (event) => { try { onEvent?.(event); } catch { /* an observer never breaks a request */ } };
     /** The hosts that refused for the lack of money: they are not asked again in this run. */
     const brokeHosts = new Set();
+    // The style of the model name a host takes (`openai/gpt-6.1-terra` vs `gpt-6.1-terra`).
+    const modelStyles = new Map();
 
     // The batch route is two-phase: the requests go out in one run and the answers come in
     // another. The journal is what the two phases share.
@@ -275,6 +278,7 @@ export async function createClient({
         // The window of silence depends on the route: an image comes in one piece, a text
         // answer streams.
         const timeout = callTimeout ?? requestTimeoutMs(config, kind);
+        const requestedModel = textOf(model).trim() || (isRecord(body) ? textOf(body.model).trim() : '');
         let lastError = null;
         for (const backend of chain) {
             if (supports && backend.supports?.[supports] === false) {
@@ -286,25 +290,42 @@ export async function createClient({
                 announce({ type: 'request.skip', backend: backend.baseURL, reason: 'no balance' });
                 continue;
             }
-            try {
-                const answer = await callBackend(backend, path, {
-                    method, body, rawBody, contentType, signal: callSignal, stream, onEvent: callEvent, model,
-                    idleTimeout: timeout,
-                });
-                return answer;
-            } catch (error) {
-                lastError = error;
-                const status = error?.status;
-                announce({ type: 'request.error', backend: backend.baseURL, status: status ?? null, error: error.message });
-                if (error?.name === 'AbortError' || error?.code === 'ABORTED') throw error;
-                // A host without the route is not a host to retry: the caller picks another transport.
-                if (supports === 'responses' && responsesRouteUnsupported(error)) break;
-                // A host without money is remembered: asking it again only wastes time.
-                if (outOfCredit(error)) {
-                    brokeHosts.add(backend.baseURL);
-                    announce({ type: 'host.broke', backend: backend.baseURL, error: error.message });
+            // The names of the model a host may know it by: the prefixed id of the house or
+            // the bare name of a gateway like EpicAI. A refusal of the model on one name is
+            // retried under the other before the host is left behind. The picture models
+            // keep their names: their hosts map them by their own rules.
+            const variants = kind === 'text' ? modelNameVariants(requestedModel, config) : [];
+            const names = variants.length ? variants : [requestedModel];
+            const styleKey = `${backend.baseURL}\n${requestedModel}`;
+            const known = modelStyles.get(styleKey);
+            if (known && names.includes(known)) {
+                names.splice(names.indexOf(known), 1);
+                names.unshift(known);
+            }
+            for (const variant of names) {
+                const backendBody = requestedModel && variant && variant !== requestedModel && isRecord(body)
+                    && typeof body.model === 'string'
+                    ? { ...body, model: variant }
+                    : body;
+                try {
+                    const answer = await callBackend(backend, path, {
+                        method, body: backendBody, rawBody, contentType, signal: callSignal, stream, onEvent: callEvent,
+                        model: variant || model, idleTimeout: timeout,
+                    });
+                    if (requestedModel && variant) modelStyles.set(styleKey, variant);
+                    return answer;
+                } catch (error) {
+                    lastError = error;
+                    const status = error?.status;
+                    announce({ type: 'request.error', backend: backend.baseURL, status: status ?? null, error: error.message });
+                    if (error?.name === 'AbortError' || error?.code === 'ABORTED') throw error;
+                    // A host without money is remembered: asking it again only wastes time.
+                    if (outOfCredit(error)) {
+                        brokeHosts.add(backend.baseURL);
+                        announce({ type: 'host.broke', backend: backend.baseURL, error: error.message });
+                    }
+                    if (!isModelRefusal(error)) break;
                 }
-                // Otherwise the next backend gets the request.
             }
         }
         throw lastError ?? new ApiError('No backend answered the request.', { code: 'NO_BACKEND' });

@@ -33,6 +33,7 @@ import { createCodeModeRunner } from '@u2ai/shared/agent-code-mode';
 import { repairProgram } from '@u2ai/shared/code-repair';
 import { accessFacilities, accessFacilityDescriptions } from '@u2ai/shared/facility';
 import { createAccess } from '@u2ai/shared/access';
+import { encodeForModel } from '@u2ai/shared/model-format';
 
 export { toolSpecs, enabledToolNames } from './tool-specs.js';
 
@@ -185,10 +186,10 @@ export function createToolset({ root, config, client, role = null, mcp = [], wri
             const content = Array.isArray(result?.content) ? result.content : null;
             if (content) {
                 return content
-                    .map((part) => (typeof part?.text === 'string' ? part.text : JSON.stringify(part)))
+                    .map((part) => (typeof part?.text === 'string' ? part.text : encodeForModel(part).text))
                     .join('\n');
             }
-            return typeof result === 'string' ? result : JSON.stringify(result ?? null);
+            return typeof result === 'string' ? result : encodeForModel(result ?? null).text;
         }
         return await runTool(name, args);
     }
@@ -449,11 +450,12 @@ export function createToolset({ root, config, client, role = null, mcp = [], wri
                     // **Закон трёх попыток.** Провал программы чинит модель: дом спрашивает
                     // её узким запросом и запускает починенную программу снова.
                     repair: client?.responses?.create
-                        ? async ({ code, reason, output, error, attempt }) => await repairProgram({
+                        ? async ({ code, language, reason, output, error, attempt }) => await repairProgram({
                             client,
                             model: null,
                             effort: null,
                             code,
+                            language,
                             reason,
                             output,
                             error,

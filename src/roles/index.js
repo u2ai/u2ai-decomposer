@@ -19,6 +19,7 @@ import { directorInstructions } from './director.js';
 import { receptionInstructions } from './reception.js';
 import { parseResponse } from '@u2ai/shared/openai-responses';
 import { codeModeInstruction } from '@u2ai/shared/agent-code-mode';
+import { encodeForModel } from '@u2ai/shared/model-format';
 import { BATCH_SUBMITTED } from '../openai/batch.js';
 import { getModelProfile, snapEffort } from '@u2ai/shared/model';
 
@@ -224,11 +225,14 @@ export function createRoleRunner({ client, config = {}, model = null, effort = n
                     } catch (error) {
                         output = `Tool error: ${error?.message ?? error}`;
                     }
+                    const rawOutput = typeof output === 'string'
+                        ? output
+                        : encodeForModel(output ?? null).text;
                     items.push({ type: 'function_call', call_id: callId, name: call.name, arguments: call.raw });
                     items.push({
                         type: 'function_call_output',
                         call_id: callId,
-                        output: textOf(output).slice(0, 20_000),
+                        output: rawOutput.slice(0, 20_000),
                     });
                 }
             }

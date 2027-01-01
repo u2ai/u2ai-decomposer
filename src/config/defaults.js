@@ -15,7 +15,7 @@ export const defaults = {
   /** Picture model for generate/edit tools and the reconstruct stage. */
   imageModel: 'bytedance-seed/seedream-5-5',
   /** Endpoint of both APIs; backends[] below can override it per route. */
-  baseURL: 'https://routerai.ru/api/v1',
+  baseURL: 'https://epicai.ru/v1',
   apiKey: null,
   organization: null,
   project: null,

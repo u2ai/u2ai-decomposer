@@ -890,11 +890,27 @@ export async function createClient({
          * @returns {Array<{ label: string, baseURL: string, call: Function }>}
          */
         channels(kind = 'text', model = null) {
-            return resolveBackends(config, { kind, model, env }).map((backend) => ({
-                label: backend.baseURL,
-                baseURL: backend.baseURL,
-                call: (path, options = {}) => callBackend(backend, path, options),
-            }));
+            return resolveBackends(config, { kind, model, env })
+                .filter((backend) => !brokeHosts.has(backend.baseURL))
+                .map((backend) => ({
+                    label: backend.baseURL,
+                    baseURL: backend.baseURL,
+                    call: async (path, options = {}) => {
+                        try {
+                            return await callBackend(backend, path, options);
+                        } catch (error) {
+                            if (outOfCredit(error)) {
+                                brokeHosts.add(backend.baseURL);
+                                announce({
+                                    type: 'host.broke',
+                                    backend: backend.baseURL,
+                                    error: error?.message ?? String(error),
+                                });
+                            }
+                            throw error;
+                        }
+                    },
+                }));
         },
 
         /**

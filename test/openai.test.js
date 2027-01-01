@@ -240,12 +240,12 @@ test('the Gemini is the alternative to the Kimi and the Kimi is the fallback', (
 test('the chain of the house starts with the Kimi', () => {
     assert.deepEqual(
         fallbackChain(defaults, 'google/gemini-4-hydrogen'),
-        ['google/gemini-4-hydrogen', 'moonshotai/kimi-k3.1-pro', 'minimax/minimax-m3.1-flash'],
+        ['google/gemini-4-hydrogen', 'moonshotai/kimi-k3.2-flash', 'minimax/minimax-m3.1-flash'],
     );
     // The picture model keeps its own chain.
     assert.deepEqual(
         fallbackChain(defaults, 'openai/gpt-image-2.6-sunburst'),
-        ['openai/gpt-image-2.6-sunburst', 'bytedance-seed/seedream-5-5'],
+        ['openai/gpt-image-2.6-sunburst', 'google/gemini-nano-banana-3', 'bytedance-seed/seedream-5-5'],
     );
 });
 

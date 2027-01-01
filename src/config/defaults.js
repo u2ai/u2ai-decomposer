@@ -11,9 +11,9 @@ import { ENUMS } from './constants.js';
 export const defaults = {
   // --- API -----------------------------------------------------------------
   /** Text model for the role agents. */
-  model: 'moonshotai/kimi-k3.1-pro',
+  model: 'moonshotai/kimi-k3.2-flash',
   /** Picture model for generate/edit tools and the reconstruct stage. */
-  imageModel: 'openai/gpt-image-2.6-sunburst',
+  imageModel: 'bytedance-seed/seedream-5-5',
   /** Endpoint of both APIs; backends[] below can override it per route. */
   baseURL: 'https://routerai.ru/api/v1',
   apiKey: null,
@@ -51,6 +51,7 @@ export const defaults = {
    * is not set).
    */
   backends: [
+    { baseURL: 'https://epicai.ru/v1', env: 'EPICAI_API_KEY' },
     { baseURL: 'https://routerai.ru/api/v1', env: 'ROUTERAI_API_KEY' },
     { baseURL: 'https://api.proxyapi.ru/v1', env: 'PROXYAPI_API_KEY' },
     { baseURL: 'https://sprutdock.ru/v1', env: 'SPRUTDOCK_API_KEY' },
@@ -58,6 +59,7 @@ export const defaults = {
   ],
   /** Ordered picture-API hosts (same entry shape). */
   imagesBackends: [
+    { baseURL: 'https://epicai.ru/v1', env: 'EPICAI_API_KEY' },
     { baseURL: 'https://api.proxyapi.ru/v1', env: 'PROXYAPI_API_KEY' },
     { baseURL: 'https://routerai.ru/api/v1', env: 'ROUTERAI_API_KEY' },
     { baseURL: 'https://sprutdock.ru/v1', env: 'SPRUTDOCK_API_KEY' },
@@ -86,11 +88,13 @@ export const defaults = {
   fallback: {
     enabled: true,
     models: {
-      'openai/gpt-image-2.6-sunburst': ['bytedance-seed/seedream-5-5'],
+      'bytedance-seed/seedream-5-5': ['google/gemini-nano-banana-3'],
+      'openai/gpt-image-2.6-sunburst': ['google/gemini-nano-banana-3', 'bytedance-seed/seedream-5-5'],
       'google/gemini-nano-banana-3': ['bytedance-seed/seedream-5-5'],
-      'google/gemini-4-hydrogen': ['moonshotai/kimi-k3.1-pro', 'minimax/minimax-m3.1-flash'],
-      'moonshotai/kimi-k3.1-pro': ['minimax/minimax-m3.1-flash'],
-      'minimax/minimax-m3.1-flash': []
+      'google/gemini-4-hydrogen': ['moonshotai/kimi-k3.2-flash', 'minimax/minimax-m3.1-flash'],
+      'google/gemini-helium': ['moonshotai/kimi-k3.2-flash', 'minimax/minimax-m3.1-flash'],
+      'moonshotai/kimi-k3.1-pro': ['minimax/minimax-m4', 'moonshotai/kimi-k3.2-flash', 'minimax/minimax-m3.1-flash'],
+      'minimax/minimax-m3.1-flash': ['moonshotai/kimi-k3.2-flash']
     },
   },
 
